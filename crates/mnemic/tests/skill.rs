@@ -162,12 +162,17 @@ fn skill_reference_types_json_matches_embedded_file() {
     assert_eq!(value["ok"], true);
     assert!(value["error"].is_null());
     assert_eq!(value["data"]["name"], "references/types.md");
-    assert_eq!(value["data"]["version"], env!("CARGO_PKG_VERSION"));
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(value["data"]["version"], version);
     assert_eq!(
         value["data"]["content"],
         reference_text("references/types.md")
     );
-    insta::assert_snapshot!(stdout);
+    let redacted = stdout.replace(
+        &format!("\"version\": \"{version}\""),
+        "\"version\": \"<version>\"",
+    );
+    insta::assert_snapshot!(redacted);
 }
 
 #[test]
