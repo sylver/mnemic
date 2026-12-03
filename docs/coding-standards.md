@@ -5,4 +5,4 @@
 - Library code does not call `unwrap` outside tests.
 - `mnemic-core` returns errors with `thiserror`.
 - Every commit is a Conventional Commit.
-- Pull request titles are `SYL-N: summary`. A pull request title is never a Conventional Commit.
+- The `conventional commits` check enforces pull request titles (`.github/workflows/ci.yml` line 79). The Linear id goes only in the pull request body as `Fixes SYL-N`.
