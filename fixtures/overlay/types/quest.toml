@@ -2,6 +2,12 @@ schema_version = 1
 folder = "quests"
 timeline = false
 
+template = '''
+A quest worth doing.
+
+## Goal
+'''
+
 [state]
 values = ["open", "done"]
 

@@ -18,6 +18,8 @@ pub struct TypeDef {
     pub timeline: bool,
     pub states: Vec<String>,
     pub fields: Vec<FieldDef>,
+    /// Body for `new`. Missing or empty (after trim) is `MISSING_TEMPLATE` at create time.
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,22 +97,6 @@ pub fn core_pack() -> Result<Pack, PackError> {
     ])
 }
 
-pub fn core_template(name: &str) -> Option<&'static str> {
-    Some(match name {
-        "decision" => include_str!("../pack/templates/decision.md"),
-        "idea" => include_str!("../pack/templates/idea.md"),
-        "journal" => include_str!("../pack/templates/journal.md"),
-        "note" => include_str!("../pack/templates/note.md"),
-        "org" => include_str!("../pack/templates/org.md"),
-        "person" => include_str!("../pack/templates/person.md"),
-        "place" => include_str!("../pack/templates/place.md"),
-        "project" => include_str!("../pack/templates/project.md"),
-        "source" => include_str!("../pack/templates/source.md"),
-        "topic" => include_str!("../pack/templates/topic.md"),
-        _ => return None,
-    })
-}
-
 pub fn resolve_pack(vault_root: &Path) -> Result<Pack, PackError> {
     let core = core_pack()?;
     let dir = vault_root.join("types");
@@ -138,6 +124,15 @@ pub fn load_overlay_dir(vault_root: &Path) -> Result<Pack, PackError> {
             continue;
         };
         let Some(type_name) = file_name.strip_suffix(".toml") else {
+            if let Some(stem) = file_name.strip_suffix(".md") {
+                let rel = format!("types/{file_name}");
+                let path = entry.path();
+                let meta = fs::symlink_metadata(&path).map_err(|_| confined(&rel))?;
+                let kind = meta.file_type();
+                if kind.is_symlink() || kind.is_file() {
+                    return Err(leftover_markdown(&rel, stem));
+                }
+            }
             continue;
         };
         let rel = format!("types/{file_name}");
@@ -170,29 +165,11 @@ pub fn load_overlay_dir(vault_root: &Path) -> Result<Pack, PackError> {
     load_pack(files)
 }
 
-/// Body template for `new`. `<vault>/types/<type>.md` replaces the embedded template.
-/// `check` does not call this. `None` means the template is missing.
-pub fn template_body(vault_root: &Path, name: &str) -> Result<Option<String>, PackError> {
-    let rel = format!("types/{name}.md");
-    if !plain_type_name(name) {
-        return Err(confined(&rel));
-    }
-    let path = vault_root.join("types").join(format!("{name}.md"));
-    match fs::symlink_metadata(&path) {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-        Err(_) => return Err(confined(&rel)),
-        Ok(meta) if meta.file_type().is_symlink() => return Err(confined(&rel)),
-        Ok(meta) if !meta.is_file() => {}
-        Ok(_) => {
-            if crate::vault::canonicalize_within(vault_root, &path).is_err() {
-                return Err(confined(&rel));
-            }
-            return fs::read_to_string(&path)
-                .map(Some)
-                .map_err(|_| confined(&rel));
-        }
-    }
-    Ok(core_template(name).map(str::to_string))
+fn leftover_markdown(rel: &str, stem: &str) -> PackError {
+    invalid(
+        rel,
+        format!("move the body into the template key of types/{stem}.toml"),
+    )
 }
 
 fn plain_type_name(name: &str) -> bool {
@@ -231,7 +208,14 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
     require_keys(
         name,
         table,
-        &["schema_version", "folder", "timeline", "state", "field"],
+        &[
+            "schema_version",
+            "folder",
+            "timeline",
+            "state",
+            "field",
+            "template",
+        ],
     )?;
     let schema_version = required_int(name, table, "schema_version")?;
     if schema_version < 1 {
@@ -246,6 +230,11 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
         .ok_or_else(|| invalid(name, "timeline must be a boolean"))?;
     let states = states(name, table.get("state"))?;
     let fields = fields(name, table.get("field"))?;
+    let template = match table.get("template") {
+        None => None,
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(_) => return Err(invalid(name, "template must be a string")),
+    };
     Ok(TypeDef {
         name: name.to_string(),
         schema_version,
@@ -253,6 +242,7 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
         timeline,
         states,
         fields,
+        template,
     })
 }
 
@@ -414,14 +404,34 @@ mod tests {
         assert!(matches!(err, PackError::Invalid { .. }));
     }
 
+    fn built_in_template<'a>(pack: &'a Pack, name: &str) -> &'a str {
+        pack.get(name)
+            .and_then(|def| def.template.as_deref())
+            .unwrap_or_else(|| panic!("missing template {name}"))
+    }
+
     #[test]
-    fn core_templates_are_body_only_markdown() {
+    fn built_in_templates_are_body_only_markdown() {
         let pack = core_pack().expect("core pack");
         for name in pack.names() {
-            let body = core_template(name).unwrap_or_else(|| panic!("missing template {name}"));
+            let body = built_in_template(&pack, name);
             assert!(!body.contains("{{"), "{name}");
             assert!(!body.contains("---"), "{name}");
             assert!(!body.contains("visibility"), "{name}");
+        }
+    }
+
+    #[test]
+    fn every_built_in_template_is_more_than_one_sentence() {
+        let pack = core_pack().expect("core pack");
+        for name in pack.names() {
+            let body = built_in_template(&pack, name);
+            let sentences = body
+                .chars()
+                .filter(|ch| matches!(ch, '.' | '!' | '?'))
+                .count();
+            assert!(sentences > 1, "{name} template is one sentence: {body:?}");
+            assert_ne!(body.trim(), format!("A {name}."));
         }
     }
 
@@ -492,23 +502,104 @@ mod tests {
             let note = crate::frontmatter::parse_note(&text).expect(rel);
             assert_eq!(
                 note.body,
-                core_template(type_name).expect(type_name),
+                built_in_template(&core_pack().expect("core"), type_name),
                 "{rel}"
             );
         }
     }
 
-    #[test]
-    fn vault_template_file_replaces_the_embedded_body() {
-        let dir = std::env::temp_dir().join(format!("mnemic-template-{}", std::process::id()));
+    fn scratch_vault(label: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "mnemic-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("types")).expect("dir");
-        fs::write(dir.join("types/note.md"), "Custom body.\n").expect("write");
-        let body = template_body(&dir, "note")
-            .expect("template")
-            .expect("present");
-        assert_eq!(body, "Custom body.\n");
-        assert!(template_body(&dir, "quest").expect("missing").is_none());
+        dir
+    }
+
+    const QUEST_TOML: &str = "schema_version = 1\nfolder = \"quests\"\ntimeline = false\nfield = []\n[state]\nvalues = [\"open\"]\n";
+
+    fn quest_with_template(template: &str) -> String {
+        format!("schema_version = 1\nfolder = \"quests\"\ntimeline = false\ntemplate = \"{template}\"\nfield = []\n[state]\nvalues = [\"open\"]\n")
+    }
+
+    #[test]
+    fn overlay_template_key_is_the_body() {
+        let dir = scratch_vault("template-key");
+        fs::write(
+            dir.join("types/quest.toml"),
+            quest_with_template("Bring the ring.\\n"),
+        )
+        .expect("write");
+        let pack = resolve_pack(&dir).expect("pack");
+        assert_eq!(
+            pack.get("quest").expect("quest").template.as_deref(),
+            Some("Bring the ring.\n")
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn overlay_without_template_key_still_loads() {
+        let dir = scratch_vault("no-template");
+        fs::write(dir.join("types/quest.toml"), QUEST_TOML).expect("write");
+        let pack = resolve_pack(&dir).expect("pack");
+        assert_eq!(pack.get("quest").expect("quest").template, None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_template_string_is_stored_for_new_to_reject() {
+        let dir = scratch_vault("empty-template");
+        fs::write(dir.join("types/quest.toml"), quest_with_template("   ")).expect("write");
+        let pack = resolve_pack(&dir).expect("pack");
+        let template = pack.get("quest").expect("quest").template.as_deref();
+        assert_eq!(template, Some("   "));
+        assert!(template.unwrap_or("").trim().is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn leftover_markdown_is_invalid_pack() {
+        let dir = scratch_vault("leftover-md");
+        fs::write(dir.join("types/quest.toml"), QUEST_TOML).expect("toml");
+        fs::write(dir.join("types/quest.md"), "Old body.\n").expect("md");
+        let err = resolve_pack(&dir).expect_err("leftover");
+        let message = err.to_string();
+        assert!(message.contains("types/quest.md"), "{message}");
+        assert!(
+            message.contains("move the body into the template key of types/quest.toml"),
+            "{message}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn orphan_markdown_under_types_is_invalid_pack() {
+        let dir = scratch_vault("orphan-md");
+        fs::write(dir.join("types/quest.md"), "Old body.\n").expect("md");
+        let err = resolve_pack(&dir).expect_err("orphan");
+        let message = err.to_string();
+        assert!(message.contains("types/quest.md"), "{message}");
+        assert!(
+            message.contains("template key of types/quest.toml"),
+            "{message}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn markdown_in_a_types_subdirectory_is_ignored() {
+        let dir = scratch_vault("nested-md");
+        fs::create_dir_all(dir.join("types/extra")).expect("subdir");
+        fs::write(dir.join("types/extra/quest.md"), "Nested.\n").expect("md");
+        let pack = resolve_pack(&dir).expect("pack");
+        assert!(pack.get("person").is_some());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -525,37 +616,22 @@ mod tests {
         assert!(err.to_string().contains("notes"));
     }
 
-    #[test]
-    fn template_body_rejects_a_name_that_leaves_the_vault() {
-        let root =
-            std::env::temp_dir().join(format!("mnemic-template-escape-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let vault = root.join("a/vault");
-        fs::create_dir_all(vault.join("types")).expect("vault");
-        fs::write(root.join("x.md"), "SECRET_TEMPLATE_ESCAPE\n").expect("outside");
-        let err = template_body(&vault, "../../../x").expect_err("escape");
-        let message = err.to_string();
-        assert!(message.contains("types/../../../x.md"), "{message}");
-        assert!(!message.contains("SECRET_TEMPLATE_ESCAPE"), "{message}");
-        let _ = fs::remove_dir_all(&root);
-    }
-
     #[cfg(unix)]
     #[test]
-    fn template_body_rejects_a_symlinked_markdown_file() {
+    fn symlinked_markdown_under_types_is_invalid_pack() {
         use std::os::unix::fs::symlink;
 
-        let root =
-            std::env::temp_dir().join(format!("mnemic-template-link-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let vault = root.join("vault");
-        fs::create_dir_all(vault.join("types")).expect("vault");
-        let outside = root.join("person.md");
+        let root = scratch_vault("template-link");
+        let outside = root.join("outside.md");
         fs::write(&outside, "SECRET_TEMPLATE_LINK\n").expect("outside");
-        symlink(&outside, vault.join("types/person.md")).expect("symlink");
-        let err = template_body(&vault, "person").expect_err("symlink");
+        symlink(&outside, root.join("types/quest.md")).expect("symlink");
+        let err = resolve_pack(&root).expect_err("symlink");
         let message = err.to_string();
-        assert!(message.contains("types/person.md"), "{message}");
+        assert!(message.contains("types/quest.md"), "{message}");
+        assert!(
+            message.contains("template key of types/quest.toml"),
+            "{message}"
+        );
         assert!(!message.contains("SECRET_TEMPLATE_LINK"), "{message}");
         let _ = fs::remove_dir_all(&root);
     }

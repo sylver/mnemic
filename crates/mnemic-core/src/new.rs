@@ -316,8 +316,12 @@ fn create_locked(
             "--date applies to journal notes".to_string(),
         ));
     }
-    let body = match pack::template_body(root, draft.type_name).map_err(pack_error)? {
-        Some(body) => body,
+    let body = match def
+        .template
+        .as_deref()
+        .filter(|text| !text.trim().is_empty())
+    {
+        Some(body) => body.to_string(),
         None => {
             return Err(NewError::MissingTemplate(format!(
                 "missing template for {}",

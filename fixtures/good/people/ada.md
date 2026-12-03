@@ -11,5 +11,12 @@ state: current
 aliases:
   - Ada
 ---
+Who this person is, and how to reach them.
 
-A person.
+## Role
+
+What they do.
+
+## Contact
+
+Email, phone, or the organization they belong to.

@@ -1,3 +1,0 @@
-A journal entry.
-
-## Timeline

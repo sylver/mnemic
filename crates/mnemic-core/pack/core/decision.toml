@@ -2,6 +2,22 @@ schema_version = 1
 folder = "decisions"
 timeline = true
 
+template = '''
+What was decided, and why it was decided.
+
+## Context
+
+What forced the choice.
+
+## Decision
+
+What we chose.
+
+## Consequences
+
+What gets easier, and what we give up.
+'''
+
 [state]
 values = ["proposed", "accepted", "superseded"]
 

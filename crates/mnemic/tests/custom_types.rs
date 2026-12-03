@@ -140,3 +140,60 @@ fn set_rewrites_declared_overlay_fields() {
     let body = json_at(dir.path(), &["check", "--json"], 0);
     assert_eq!(body["ok"], true);
 }
+
+#[test]
+fn new_quest_uses_the_template_key() {
+    let dir = overlay_vault();
+    let created = json_at(
+        dir.path(),
+        &["new", "quest", "Q", "--field", "goal=bring it", "--json"],
+        0,
+    );
+    assert_eq!(created["data"]["path"], "quests/q.md");
+    let text = fs::read_to_string(dir.path().join("quests/q.md")).expect("note");
+    assert!(text.contains("A quest worth doing."), "{text}");
+    assert!(text.contains("## Goal"), "{text}");
+    let check = json_at(dir.path(), &["check", "--json"], 0);
+    assert_eq!(check["ok"], true);
+}
+
+#[test]
+fn leftover_type_markdown_is_invalid_pack_and_writes_nothing() {
+    let dir = overlay_vault();
+    fs::write(dir.path().join("types/quest.md"), "Old body.\n").expect("leftover");
+    let check = json_at(dir.path(), &["check", "--json"], 2);
+    assert_eq!(check["error"]["code"], "CHECK_FAILED");
+    let messages: Vec<String> = check["data"]["errors"]
+        .as_array()
+        .expect("errors")
+        .iter()
+        .map(|item| {
+            format!(
+                "{} {}",
+                item["code"].as_str().unwrap_or(""),
+                item["message"].as_str().unwrap_or("")
+            )
+        })
+        .collect();
+    assert!(
+        messages.iter().any(|message| {
+            message.contains("INVALID_PACK")
+                && message.contains("types/quest.md")
+                && message.contains("template key of types/quest.toml")
+        }),
+        "{messages:?}"
+    );
+    let created = run(dir.path(), &["new", "quest", "Q", "--json"]);
+    assert_ne!(created.status.code(), Some(0), "new wrote a note");
+    assert!(!dir.path().join("quests/q.md").exists());
+    let new_out = format!(
+        "{}{}",
+        String::from_utf8_lossy(&created.stdout),
+        String::from_utf8_lossy(&created.stderr)
+    );
+    assert!(new_out.contains("types/quest.md"), "{new_out}");
+    assert!(
+        new_out.contains("template key of types/quest.toml"),
+        "{new_out}"
+    );
+}

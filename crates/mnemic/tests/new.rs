@@ -172,6 +172,15 @@ fn missing_template_and_unknown_type() {
     assert_eq!(missing.status.code(), Some(2), "{}", stderr(&missing));
     assert_eq!(code(&missing), "MISSING_TEMPLATE");
     assert!(!dir.path().join("quests").exists());
+    fs::write(
+        dir.path().join("types/quest.toml"),
+        "schema_version = 1\nfolder = \"quests\"\ntimeline = false\ntemplate = \"   \"\nfield = []\n[state]\nvalues = [\"open\"]\n",
+    )
+    .unwrap();
+    let empty = run(dir.path(), &["new", "quest", "Ring", "--json"]);
+    assert_eq!(empty.status.code(), Some(2), "{}", stderr(&empty));
+    assert_eq!(code(&empty), "MISSING_TEMPLATE");
+    assert!(!dir.path().join("quests").exists());
     let unknown = run(dir.path(), &["new", "dragon", "Smaug", "--json"]);
     assert_eq!(unknown.status.code(), Some(2));
     assert_eq!(code(&unknown), "UNKNOWN_TYPE");

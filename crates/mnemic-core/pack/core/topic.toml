@@ -2,6 +2,12 @@ schema_version = 1
 folder = "topics"
 timeline = false
 
+template = '''
+What this topic covers. Link the notes that belong with it.
+
+## Notes
+'''
+
 [state]
 values = ["active", "archived"]
 

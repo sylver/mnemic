@@ -9,5 +9,6 @@ created_by: sylver
 status: active
 state: active
 ---
+What this organization is. Name who is part of it.
 
-An org.
+## About
