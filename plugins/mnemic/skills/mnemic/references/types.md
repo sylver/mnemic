@@ -4,7 +4,7 @@ Generated from the embedded pack `TypeDef` and `FieldDef` values. Do not edit th
 
 `folder` in TOML is `folders` here. A string becomes one entry. A list stays a list. `type` in TOML is `kind`: `string`, `strings`, or `date`. `target` is set when the field points at another type.
 
-A file `<vault>/types/<type>.toml` replaces that type declaration whole. Its optional `template` string is the body `new` writes. A `*.md` file directly under `<vault>/types/` is `INVALID_PACK`. Move that body into the `template` key of `types/<stem>.toml`. The same file stem wins over the built-in type.
+A file `<vault>/types/<type>.toml` replaces that type declaration whole. Its optional `template` string is the body `new` writes. Its optional `entry` file name makes `<folder>/<dir>/<entry>` the only note in that directory. A `*.md` file directly under `<vault>/types/` is `INVALID_PACK`. Move that body into the `template` key of `types/<stem>.toml`. The same file stem wins over the built-in type.
 
 ## decision
 

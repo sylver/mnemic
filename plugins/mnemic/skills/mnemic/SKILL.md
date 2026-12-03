@@ -142,7 +142,9 @@ Pass `--as` on every `new`. `--date` sets journal `date`. A `source` note needs 
 
 Success `data`: `id`, `path`, `noop`. `path` is vault-relative. `noop` is true only when that id is already the note at that path.
 
-Failures: `UNKNOWN_TYPE`, `BAD_ID`, `ID_EXISTS` (that id is already another path), `SLUG_COLLISION` (the new slug equals another slug or alias), `MISSING_TEMPLATE`, `USAGE` (empty slug, missing author, locator flags on a non-source, a source with no locator, a bad `--field`, or a missing required field), `OUTSIDE_VAULT`, `IO`, `LOCK_HELD`.
+A type with `entry = "PROFILE.md"` and `folder = "dossiers"` creates `dossiers/<slug>/PROFILE.md`. Only that file is a note. Other files under `dossiers/<slug>/` are data. The entry note is not a global slug, so `get rawl` can still be `people/rawl.md` while `get dossiers/rawl` is the dossier. `SLUG_COLLISION` for that type means `dossiers/<slug>/` already exists.
+
+Failures: `UNKNOWN_TYPE`, `BAD_ID`, `ID_EXISTS` (that id is already another path), `SLUG_COLLISION` (the new slug equals another slug or alias, or an entry directory already exists), `MISSING_TEMPLATE`, `USAGE` (empty slug, missing author, locator flags on a non-source, a source with no locator, a bad `--field`, or a missing required field), `OUTSIDE_VAULT`, `IO`, `LOCK_HELD`.
 
 `--field key=value` sets a declared field, `state`, `tags`, or `title` when the note is created. Repeat it to build a list. Do not combine `--path` with `--field path=`, `--url` with `--field url=`, or `--date` with `--field date=`.
 
@@ -170,7 +172,7 @@ Example: `mnemic mv notes/scratch.md notes/scratch-moved.md --json --vault .`
 
 Success `data`: `id`, `from`, `to`, `alias_added`, `rewritten`. `--no-rewrite` leaves wikilinks unchanged, so `rewritten` is empty.
 
-Failures: `USAGE`, `NOT_FOUND`, `AMBIGUOUS` with `error.details.candidates`, `OUTSIDE_VAULT`, `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, `RAW_IMMUTABLE` (destination under `sources/raw`), `IO`, `LOCK_HELD`.
+Failures: `USAGE`, `NOT_FOUND`, `AMBIGUOUS` with `error.details.candidates`, `OUTSIDE_VAULT`, `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, `RAW_IMMUTABLE` (destination under `sources/raw`), `ENTRY_IMMUTABLE` (the source is an entry note, or the destination is inside an entry folder; nothing is moved), `IO`, `LOCK_HELD`.
 
 ### use
 

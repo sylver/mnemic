@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. An entry type collides on its directory, not the global slug, by [ADR-0017](0017-entry-types.md).
 
 ## Date
 

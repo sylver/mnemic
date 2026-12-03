@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Entry notes are omitted from the slug index by [ADR-0017](0017-entry-types.md).
 
 ## Date
 

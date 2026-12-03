@@ -20,6 +20,14 @@ pub struct TypeDef {
     pub fields: Vec<FieldDef>,
     /// Body for `new`. Missing or empty (after trim) is `MISSING_TEMPLATE` at create time.
     pub template: Option<String>,
+    /// File name of the one note under `<folder>/<dir>/` when this type owns a directory.
+    pub entry: Option<String>,
+}
+
+/// Entry folders from a resolved pack. Built once per walk.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EntryRules {
+    by_folder: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -215,6 +223,7 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
             "state",
             "field",
             "template",
+            "entry",
         ],
     )?;
     let schema_version = required_int(name, table, "schema_version")?;
@@ -235,6 +244,7 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
         Some(Value::String(text)) => Some(text.clone()),
         Some(_) => return Err(invalid(name, "template must be a string")),
     };
+    let entry = entry_name(name, table.get("entry"), table.get("folder"))?;
     Ok(TypeDef {
         name: name.to_string(),
         schema_version,
@@ -243,7 +253,112 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
         states,
         fields,
         template,
+        entry,
     })
+}
+
+fn entry_name(
+    name: &str,
+    entry: Option<&Value>,
+    folder: Option<&Value>,
+) -> Result<Option<String>, PackError> {
+    let Some(value) = entry else {
+        return Ok(None);
+    };
+    let Some(file_name) = value.as_str() else {
+        return Err(entry_invalid(name, "entry must be a string"));
+    };
+    if !file_name.ends_with(".md")
+        || file_name.contains('/')
+        || file_name.contains('\\')
+        || file_name == ".md"
+    {
+        return Err(entry_invalid(
+            name,
+            "entry must be one .md file name with no slash",
+        ));
+    }
+    if file_name == "README.md" || file_name == "AGENTS.md" {
+        return Err(entry_invalid(
+            name,
+            "entry must not be README.md or AGENTS.md",
+        ));
+    }
+    match folder {
+        Some(Value::String(folder)) if !folder.is_empty() => Ok(Some(file_name.to_string())),
+        _ => Err(entry_invalid(
+            name,
+            "entry requires folder to be one string",
+        )),
+    }
+}
+
+fn entry_invalid(name: &str, message: &str) -> PackError {
+    invalid(name, format!("types/{name}.toml: {message}"))
+}
+
+impl EntryRules {
+    pub fn from_pack(pack: &Pack) -> Self {
+        let mut by_folder = BTreeMap::new();
+        for def in pack.types.values() {
+            let Some(entry) = &def.entry else {
+                continue;
+            };
+            let [folder] = def.folders.as_slice() else {
+                continue;
+            };
+            by_folder.insert(folder.clone(), entry.clone());
+        }
+        Self { by_folder }
+    }
+
+    /// `Some(true)` when `rel` is `<folder>/<dir>/<entry>`.
+    /// `Some(false)` when `rel` sits in an entry folder and is not that note.
+    pub fn entry_note(&self, rel: &str) -> Option<bool> {
+        let mut folders: Vec<_> = self.by_folder.iter().collect();
+        folders.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.len()));
+        let parts: Vec<&str> = rel.split('/').filter(|part| !part.is_empty()).collect();
+        for (folder, entry) in folders {
+            let folder_parts: Vec<&str> =
+                folder.split('/').filter(|part| !part.is_empty()).collect();
+            if parts.len() < folder_parts.len() || parts[..folder_parts.len()] != folder_parts[..] {
+                continue;
+            }
+            let rest = &parts[folder_parts.len()..];
+            if rest.len() == 2 && rest[1] == entry.as_str() {
+                return Some(true);
+            }
+            return Some(false);
+        }
+        None
+    }
+
+    /// Map `<folder>/<dir>` and `<folder>/<dir>/<entry>` to the entry note path.
+    pub fn canonical_note(&self, rel: &str) -> Option<String> {
+        let mut folders: Vec<_> = self.by_folder.iter().collect();
+        folders.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.len()));
+        let parts: Vec<&str> = rel.split('/').filter(|part| !part.is_empty()).collect();
+        for (folder, entry) in folders {
+            let folder_parts: Vec<&str> =
+                folder.split('/').filter(|part| !part.is_empty()).collect();
+            if parts.len() < folder_parts.len() || parts[..folder_parts.len()] != folder_parts[..] {
+                continue;
+            }
+            let rest = &parts[folder_parts.len()..];
+            if rest.len() == 1 || (rest.len() == 2 && rest[1] == entry.as_str()) {
+                return Some(format!("{folder}/{}/{}", rest[0], entry));
+            }
+            return None;
+        }
+        None
+    }
+
+    pub fn covers(&self, rel: &str) -> bool {
+        let rel = rel.trim_end_matches('/');
+        self.by_folder
+            .keys()
+            .any(|folder| rel == folder.as_str() || rel.starts_with(&format!("{folder}/")))
+    }
 }
 
 fn folders(name: &str, value: Option<&Value>) -> Result<Vec<String>, PackError> {
@@ -641,5 +756,42 @@ mod tests {
         let text = "schema_version = 1\nfolder = 1\ntimeline = false\n[state]\nvalues = [\"a\"]\nfield = []\n";
         let err = load_pack([("note", text)]).expect_err("folder");
         assert!(matches!(err, PackError::Invalid { .. }));
+    }
+
+    fn dossier(extra: &str) -> String {
+        format!(
+            "schema_version = 1\n{extra}timeline = false\ntemplate = \"A dossier.\\n\\nMore.\\n\"\nfield = []\n[state]\nvalues = [\"open\"]\n"
+        )
+    }
+
+    #[test]
+    fn entry_requires_one_file_name_and_one_folder_string() {
+        let shapes = [
+            "folder = [\"dossiers\"]\nentry = \"PROFILE.md\"\n",
+            "folder = \"dossiers\"\nentry = \"sub/PROFILE.md\"\n",
+            "folder = \"dossiers\"\nentry = \"PROFILE\"\n",
+            "folder = \"dossiers\"\nentry = \"README.md\"\n",
+        ];
+        for shape in shapes {
+            let text = dossier(shape);
+            let err = load_pack([("dossier", text.as_str())]).expect_err(shape);
+            let message = err.to_string();
+            assert!(message.contains("types/dossier.toml"), "{shape} {message}");
+        }
+        let ok_text = dossier("folder = \"dossiers\"\nentry = \"PROFILE.md\"\n");
+        let ok = load_pack([("dossier", ok_text.as_str())]).expect("entry");
+        assert_eq!(
+            ok.get("dossier").expect("dossier").entry.as_deref(),
+            Some("PROFILE.md")
+        );
+    }
+
+    #[test]
+    fn two_entry_types_cannot_share_a_folder() {
+        let left = dossier("folder = \"dossiers\"\nentry = \"PROFILE.md\"\n");
+        let right = "schema_version = 1\nfolder = \"dossiers\"\nentry = \"PAGE.md\"\ntimeline = false\nfield = []\n[state]\nvalues = [\"open\"]\n";
+        let err =
+            load_pack([("dossier", left.as_str()), ("folio", right)]).expect_err("shared folder");
+        assert!(err.to_string().contains("dossiers"), "{err}");
     }
 }

@@ -38,8 +38,8 @@ pub use log::{log_note, LogData, LogError, LogRequest, LogResult, LogSuccess};
 pub use mv::{move_note, MoveData, MoveError, MoveRequest, MoveResult, MoveSuccess};
 pub use new::{create_note, slugify, NewData, NewError, NewRequest, NewResult, NewSuccess};
 pub use pack::{
-    core_pack, load_overlay_dir, load_pack, resolve_pack, FieldDef, FieldKind, Pack, PackError,
-    TypeDef,
+    core_pack, load_overlay_dir, load_pack, resolve_pack, EntryRules, FieldDef, FieldKind, Pack,
+    PackError, TypeDef,
 };
 pub use read::{read_note, Candidate, NoteView, ReadError};
 pub use search::{
