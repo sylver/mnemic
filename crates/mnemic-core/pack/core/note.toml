@@ -2,6 +2,12 @@ schema_version = 1
 folder = ["inbox", "notes"]
 timeline = false
 
+template = '''
+A note that does not fit another type. Put the point in the first lines.
+
+## Detail
+'''
+
 [state]
 values = ["open", "filed"]
 

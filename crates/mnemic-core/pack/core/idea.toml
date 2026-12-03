@@ -2,6 +2,12 @@ schema_version = 1
 folder = "ideas"
 timeline = false
 
+template = '''
+The idea, in short. Note why it is worth keeping.
+
+## Next
+'''
+
 [state]
 values = ["open", "parked", "adopted"]
 

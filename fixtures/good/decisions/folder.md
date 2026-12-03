@@ -10,5 +10,16 @@ status: active
 state: accepted
 date: 2026-11-23
 ---
+What was decided, and why it was decided.
 
-A decision.
+## Context
+
+What forced the choice.
+
+## Decision
+
+What we chose.
+
+## Consequences
+
+What gets easier, and what we give up.

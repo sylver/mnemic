@@ -10,6 +10,6 @@ created_by: sylver
 status: active
 visibility: private
 ---
-A journal entry.
+A journal entry. Record what happened.
 
 ## Timeline

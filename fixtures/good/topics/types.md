@@ -9,5 +9,6 @@ created_by: sylver
 status: active
 state: active
 ---
+What this topic covers. Link the notes that belong with it.
 
-A topic.
+## Notes

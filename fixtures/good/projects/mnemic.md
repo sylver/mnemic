@@ -9,5 +9,8 @@ created_by: sylver
 status: active
 state: active
 ---
+What this project is for. Say where it stands.
 
-A project.
+## Goal
+
+## Status

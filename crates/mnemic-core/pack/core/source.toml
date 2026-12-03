@@ -2,6 +2,16 @@ schema_version = 1
 folder = "sources"
 timeline = false
 
+template = '''
+What this source is, and where the bytes live.
+
+## Locator
+
+A path inside the vault, or a URL.
+
+## Notes
+'''
+
 [state]
 values = ["unread", "read", "archived"]
 

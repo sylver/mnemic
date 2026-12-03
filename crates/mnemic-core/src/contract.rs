@@ -283,7 +283,9 @@ pub fn render_skill_types() -> Result<String, crate::pack::PackError> {
          `type` in TOML is `kind`: `string`, `strings`, or `date`. \
          `target` is set when the field points at another type.\n\n\
          A file `<vault>/types/<type>.toml` replaces that type declaration whole. \
-         `<vault>/types/<type>.md` replaces that type's body template. \
+         Its optional `template` string is the body `new` writes. \
+         A `*.md` file directly under `<vault>/types/` is `INVALID_PACK`. \
+         Move that body into the `template` key of `types/<stem>.toml`. \
          The same file stem wins over the built-in type.\n\n",
     );
     for name in pack.names() {

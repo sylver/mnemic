@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The template half is superseded by [ADR-0016](0016-one-file-per-custom-type.md).
 
 ## Date
 

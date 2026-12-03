@@ -83,12 +83,6 @@ const CLOSED: &[(&str, &str, &str, u32)] = &[
         1,
     ),
     (
-        "crates/mnemic-core/src/pack.rs",
-        "template_body",
-        "read_to_string",
-        1,
-    ),
-    (
         "crates/mnemic-core/src/read.rs",
         "read_confined",
         "read_to_string",

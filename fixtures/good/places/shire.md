@@ -9,5 +9,6 @@ created_by: sylver
 status: active
 state: current
 ---
+Where this place is. Say why it matters.
 
-A place.
+## About

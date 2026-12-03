@@ -9,5 +9,6 @@ created_by: sylver
 status: active
 state: open
 ---
+The idea, in short. Note why it is worth keeping.
 
-An idea.
+## Next

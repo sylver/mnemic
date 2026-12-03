@@ -2,6 +2,12 @@ schema_version = 1
 folder = "orgs"
 timeline = false
 
+template = '''
+What this organization is. Name who is part of it.
+
+## About
+'''
+
 [state]
 values = ["active", "dissolved"]
 

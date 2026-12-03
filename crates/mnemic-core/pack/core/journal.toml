@@ -2,6 +2,11 @@ schema_version = 1
 folder = "journal"
 timeline = true
 
+template = '''A journal entry. Record what happened.
+
+## Timeline
+'''
+
 [state]
 values = ["open", "closed"]
 

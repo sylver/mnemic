@@ -2,6 +2,12 @@ schema_version = 1
 folder = "places"
 timeline = false
 
+template = '''
+Where this place is. Say why it matters.
+
+## About
+'''
+
 [state]
 values = ["current", "former"]
 

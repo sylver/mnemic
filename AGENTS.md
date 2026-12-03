@@ -37,4 +37,4 @@ Put shared test inputs in `fixtures/`. `fixtures/.gitkeep` keeps the directory i
 
 ## Type templates and overlays
 
-Core body templates are compiled into `mnemic-core` beside the core pack. A vault overlays types from `<vault>/types/*.toml`. The same file stem replaces a built-in declaration whole. `<vault>/types/<type>.md` replaces that type's body template. See [the format doc](docs/format.md) and [ADR-0004](docs/adr/0004-templates-and-vault-overlays.md).
+Core body templates live in the `template` string of each built-in `pack/core/<name>.toml`. A vault overlays types from `<vault>/types/*.toml`. The same file stem replaces a built-in declaration whole, including its `template`. A `*.md` file directly under `<vault>/types/` is `INVALID_PACK`. See [the format doc](docs/format.md) and [ADR-0016](docs/adr/0016-one-file-per-custom-type.md).

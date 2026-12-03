@@ -145,9 +145,9 @@ The ten types are `person`, `org`, `place`, `project`, `idea`, `decision`, `topi
 
 ## Templates
 
-Each core type has one body template compiled into the CLI, next to its TOML. The template is Markdown only. It has no placeholders and no template engine. `new` writes frontmatter itself and appends this body. `init` does not copy templates into the vault. `check` does not read the body and does not require a template.
+Each type carries its body in the `template` string of its TOML file. Built-in types keep that string in `pack/core/<name>.toml`. The template is Markdown only. It has no placeholders and no template engine. `new` writes frontmatter itself and appends this body. `init` does not copy templates into the vault. `check` does not read the body and does not require a template.
 
-A file `<vault>/types/<type>.md` replaces the embedded body for that type. A type with neither file is a missing template. That is `MISSING_TEMPLATE` when `new` writes the type. `check` does not report it.
+`MISSING_TEMPLATE` means the type has no `template` key, or the string is empty after trimming. `new` reports it. `check` does not.
 
 ## `mnemic new`
 
@@ -163,15 +163,15 @@ The same `--id` at the same path is a success no-op and does not rewrite the fil
 
 ## Custom types
 
-1. Write `<vault>/types/<name>.toml` with the type pack schema. Pick a folder no other type uses.
-2. Optionally write `<vault>/types/<name>.md` as the body template. With no template, `new` fails with `MISSING_TEMPLATE`.
-3. Run `mnemic check`. A bad file is `INVALID_PACK` and names the path.
+1. Write `<vault>/types/<name>.toml` with the type pack schema. Pick a folder no other type uses. Put the body in the `template` string.
+2. With no `template`, or an empty one, `new` fails with `MISSING_TEMPLATE`. `check` still accepts the pack.
+3. Run `mnemic check`. A bad file is `INVALID_PACK` and names the path. A `*.md` file directly under `types/` is `INVALID_PACK`. Move that body into the `template` key of `types/<stem>.toml`.
 4. Create notes with `mnemic new <name> "<title>" --field key=value`. Change fields later with `mnemic set`.
 5. Commit `types/` with the vault. Every clone and every bot gets the same types.
 
-`<vault>/types/*.toml` is the only overlay. The file stem is the type name, and that name is one path component. `check` loads that directory from the vault root at the start of a run. Files there are pack files. `check` does not treat them as notes. A symlink at `types/` or at a pack or template file, and a path that canonicalizes outside the vault, is `INVALID_PACK`. The finding names the vault-relative path and does not include the other file's text.
+`<vault>/types/*.toml` is the only overlay. The file stem is the type name, and that name is one path component. `check` loads that directory from the vault root at the start of a run. Files there are pack files. `check` does not treat them as notes. A symlink at `types/` or at a pack file, and a path that canonicalizes outside the vault, is `INVALID_PACK`. A regular file or symlink whose name ends in `.md` directly under `types/` is the same `INVALID_PACK` and names that path. The finding names the vault-relative path and does not include the other file's text.
 
-A new name adds a custom type. The same name replaces the built-in declaration whole, including `folder`, `schema_version`, `state`, and `field`. There is no field-by-field merge. The overlay's `schema_version` is the version `SCHEMA_VERSION_AHEAD` uses for that type, including when it is lower than the built-in it replaced. A lower version is not `INVALID_PACK`.
+A new name adds a custom type. The same name replaces the built-in declaration whole, including `folder`, `schema_version`, `state`, `field`, and `template`. There is no field-by-field merge. The overlay's `schema_version` is the version `SCHEMA_VERSION_AHEAD` uses for that type, including when it is lower than the built-in it replaced. A lower version is not `INVALID_PACK`.
 
 `folder` may change. Two types that claim the same folder string are `INVALID_PACK`, because a later `--fix` could not choose a folder. Malformed overlay TOML is `INVALID_PACK` and the process exits 2. There is no `[packs]` table.
 

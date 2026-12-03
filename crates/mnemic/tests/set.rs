@@ -43,20 +43,18 @@ fn quests(dir: &Path) {
     fs::create_dir_all(dir.join("types")).unwrap();
     fs::write(
         dir.join("types/quests.toml"),
-        "schema_version = 1\nfolder = \"quests\"\ntimeline = false\n[state]\nvalues = [\"open\"]\n[[field]]\nname = \"goal\"\ntype = \"string\"\nrequired = true\n",
+        "schema_version = 1\nfolder = \"quests\"\ntimeline = false\ntemplate = \"A quest.\\n\"\n[state]\nvalues = [\"open\"]\n[[field]]\nname = \"goal\"\ntype = \"string\"\nrequired = true\n",
     )
     .unwrap();
-    fs::write(dir.join("types/quests.md"), "A quest.\n").unwrap();
 }
 
 fn dated(dir: &Path) {
     fs::create_dir_all(dir.join("types")).unwrap();
     fs::write(
         dir.join("types/mark.toml"),
-        "schema_version = 1\nfolder = \"marks\"\ntimeline = false\n[state]\nvalues = [\"open\"]\n[[field]]\nname = \"d\"\ntype = \"date\"\nrequired = false\n[[field]]\nname = \"k\"\ntype = \"string\"\nrequired = false\n",
+        "schema_version = 1\nfolder = \"marks\"\ntimeline = false\ntemplate = \"A mark.\\n\"\n[state]\nvalues = [\"open\"]\n[[field]]\nname = \"d\"\ntype = \"date\"\nrequired = false\n[[field]]\nname = \"k\"\ntype = \"string\"\nrequired = false\n",
     )
     .unwrap();
-    fs::write(dir.join("types/mark.md"), "A mark.\n").unwrap();
 }
 
 fn without_updated(text: &str) -> String {

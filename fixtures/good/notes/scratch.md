@@ -9,5 +9,6 @@ created_by: sylver
 status: active
 state: open
 ---
+A note that does not fit another type. Put the point in the first lines.
 
-A note.
+## Detail

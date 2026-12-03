@@ -2,6 +2,14 @@ schema_version = 1
 folder = "projects"
 timeline = false
 
+template = '''
+What this project is for. Say where it stands.
+
+## Goal
+
+## Status
+'''
+
 [state]
 values = ["active", "paused", "done"]
 
