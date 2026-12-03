@@ -10,7 +10,7 @@ A clean tree is `ok: true`, `data.errors` and `data.warnings` empty, `error: nul
 
 Findings (`BAD_ID`, `MISSING_FIELD`, `BAD_FRONTMATTER`, `UNKNOWN_TYPE`, `ALIAS_CONTACT`, `SCHEMA_VERSION_AHEAD`, `INVALID_PACK`, `DUPLICATE_ID`, `ALIAS_NOT_UNIQUE`, `SUPERSEDED_WITHOUT_INCOMING`, `SUPERSEDES_CYCLE`, `BROKEN_LINK`, `SHA256_DRIFT`, `AMBIGUOUS`) use `ok: false`, `data` with those findings, and `error.code` `CHECK_FAILED`. Exit 2.
 
-Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal code. `VAULT_NOT_FOUND`, `USAGE`, `BAD_CONFIG`, `UNSUPPORTED_VAULT_VERSION`, and `NESTED_VAULT` are fatal. They are never entries in `data.errors`. `VAULT_NOT_FOUND` `error.details` includes `searched_from`, the absolute path the walk started from. When a bound default vault was tried and has no `mnemic.toml`, `details` also includes `default` and `config`. `init` returns `NESTED_VAULT` when a parent of the target already has `mnemic.toml`. `get` and `links` return `NOT_FOUND` when the resolver misses, `AMBIGUOUS` when a slug or alias matches more than one note (`error.details.candidates` lists `id` and `path`), and `OUTSIDE_VAULT` when a path escapes the vault. Those three are fatal. A missing id and a missing slug both use `NOT_FOUND`. `mv` adds `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, and `RAW_IMMUTABLE`. A path that leaves the vault is `OUTSIDE_VAULT`.
+Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal code. `VAULT_NOT_FOUND`, `USAGE`, `BAD_CONFIG`, `UNSUPPORTED_VAULT_VERSION`, and `NESTED_VAULT` are fatal. They are never entries in `data.errors`. `VAULT_NOT_FOUND` `error.details` includes `searched_from`, the absolute path the walk started from. When a bound default vault was tried and has no `mnemic.toml`, `details` also includes `default` and `config`. `init` returns `NESTED_VAULT` when a parent of the target already has `mnemic.toml`. `get` and `links` return `NOT_FOUND` when the resolver misses, `AMBIGUOUS` when a slug or alias matches more than one note (`error.details.candidates` lists `id` and `path`), and `OUTSIDE_VAULT` when a path escapes the vault. Those three are fatal. A missing id and a missing slug both use `NOT_FOUND`. `mv` adds `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, `RAW_IMMUTABLE`, and `ENTRY_IMMUTABLE`. A path that leaves the vault is `OUTSIDE_VAULT`.
 
 ## Exit codes
 
@@ -38,6 +38,7 @@ Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal cod
 | `NOTE_ARCHIVED` | 2 |
 | `ALIAS_NOT_UNIQUE` | 2 |
 | `RAW_IMMUTABLE` | 2 |
+| `ENTRY_IMMUTABLE` | 2 |
 
 `LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock.
 
@@ -110,7 +111,7 @@ Success is `ok: true`, `error: null`, exit 0, and `data` with `id`, `path`, and 
 
 `--field` is `key=value`, split at the first `=`. It writes a declared field of the type, or `state`, `tags`, or `title`, after the core keys. A repeated `--field` builds a `strings` or `tags` list. A second `--field` for any other key is `USAGE`. `--path` together with `--field path=`, `--url` together with `--field url=`, and `--date` together with `--field date=` are `USAGE`. After the fields are applied, a missing `required = true` field is `USAGE` and no file is written.
 
-`UNKNOWN_TYPE`, `BAD_ID`, `ID_EXISTS`, `SLUG_COLLISION`, `MISSING_TEMPLATE`, `USAGE`, and `OUTSIDE_VAULT` are fatal for `new`. Exit 2. `LOCK_HELD` is exit 75. `IO` is exit 1. `BAD_ID` means `--id` is not a 26-character Crockford ULID. `ID_EXISTS` means that id is already a note at a different path. `SLUG_COLLISION` means the new filename slug equals another note's slug or alias after NFC case-folding. `MISSING_TEMPLATE` means the type has no body template. `USAGE` includes an empty slug, a missing author, a bad field, a missing required field, `--path` or `--url` on a type other than `source`, and a `source` note with neither a non-empty `--path` nor a non-empty `--url` (a `--field` locator counts). The author message names both `--as` and `actor`. A `source` note writes each non-empty locator into frontmatter `path` and `url`.
+`UNKNOWN_TYPE`, `BAD_ID`, `ID_EXISTS`, `SLUG_COLLISION`, `MISSING_TEMPLATE`, `USAGE`, and `OUTSIDE_VAULT` are fatal for `new`. Exit 2. `LOCK_HELD` is exit 75. `IO` is exit 1. `BAD_ID` means `--id` is not a 26-character Crockford ULID. `ID_EXISTS` means that id is already a note at a different path. `SLUG_COLLISION` means the new filename slug equals another note's slug or alias after NFC case-folding, or, for an entry type, that `<folder>/<slug>/` already exists. `MISSING_TEMPLATE` means the type has no body template. `USAGE` includes an empty slug, a missing author, a bad field, a missing required field, `--path` or `--url` on a type other than `source`, and a `source` note with neither a non-empty `--path` nor a non-empty `--url` (a `--field` locator counts). The author message names both `--as` and `actor`. A `source` note writes each non-empty locator into frontmatter `path` and `url`.
 
 ## `mnemic set`
 
@@ -138,7 +139,7 @@ Success is `ok: true`, `error: null`, exit 0, and `data` with `vault`, `created`
 
 Success is `ok: true`, `error: null`, exit 0, and `data` with `id`, `from`, `to`, `alias_added`, and `rewritten`. `from` and `to` are vault-relative paths. `alias_added` is true when this call appended the old slug to `aliases`. `rewritten` lists notes whose incoming wikilinks were updated. `--no-rewrite` leaves those wikilinks unchanged, so `rewritten` is empty.
 
-`USAGE`, `NOT_FOUND`, `AMBIGUOUS`, `OUTSIDE_VAULT`, `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, and `RAW_IMMUTABLE` are fatal for `mv`. Exit 2. `LOCK_HELD` is exit 75. `IO` is exit 1. `DEST_EXISTS` means the destination file is already present. `NOTE_ARCHIVED` means the note status is archived. `ALIAS_NOT_UNIQUE` means the old slug is already an alias of another note. `SLUG_COLLISION` means the destination slug equals another note's slug or alias. `RAW_IMMUTABLE` means the destination is under `sources/raw`. `AMBIGUOUS` lists `error.details.candidates` with `path`.
+`USAGE`, `NOT_FOUND`, `AMBIGUOUS`, `OUTSIDE_VAULT`, `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, `RAW_IMMUTABLE`, and `ENTRY_IMMUTABLE` are fatal for `mv`. Exit 2. `LOCK_HELD` is exit 75. `IO` is exit 1. `DEST_EXISTS` means the destination file is already present. `NOTE_ARCHIVED` means the note status is archived. `ALIAS_NOT_UNIQUE` means the old slug is already an alias of another note. `SLUG_COLLISION` means the destination slug equals another note's slug or alias. `RAW_IMMUTABLE` means the destination is under `sources/raw`. `ENTRY_IMMUTABLE` means the source is an entry note, or the destination is inside an entry type's folder. Nothing is moved. `AMBIGUOUS` lists `error.details.candidates` with `path`.
 
 ## `mnemic use`
 

@@ -11,7 +11,7 @@ use unicode_normalization::UnicodeNormalization;
 use crate::check::{collect_notes, rel_path, CheckFatal};
 use crate::contract::{Finding, FindingCode};
 use crate::frontmatter::{self, ParsedNote};
-use crate::pack::Pack;
+use crate::pack::{EntryRules, Pack};
 
 /// One vault-wide id, path, slug, and alias map.
 ///
@@ -28,6 +28,7 @@ pub struct VaultIndex {
     by_path: BTreeMap<String, Vec<usize>>,
     by_slug: BTreeMap<String, Vec<usize>>,
     by_alias: BTreeMap<String, Vec<usize>>,
+    entries: EntryRules,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,11 +111,14 @@ pub fn index_vault(root: &Path) -> Result<VaultIndex, CheckFatal> {
 impl VaultIndex {
     pub fn load(root: &Path) -> Result<Self, CheckFatal> {
         let root = fs::canonicalize(root).map_err(|err| CheckFatal::Io(err.to_string()))?;
+        let entries = crate::pack::resolve_pack(&root)
+            .map(|pack| EntryRules::from_pack(&pack))
+            .unwrap_or_default();
         let mut files = Vec::new();
-        collect_notes(&root, &root, &mut files)?;
+        collect_notes(&root, &root, &entries, &mut files)?;
         files.sort();
         let notes = read_notes(&root, &files)?;
-        Ok(Self::from_notes(root, notes))
+        Ok(Self::from_notes(root, notes, entries))
     }
 
     /// Parsed notes in vault-relative path order.
@@ -135,7 +139,7 @@ impl VaultIndex {
         &self.root
     }
 
-    fn from_notes(root: PathBuf, notes: Vec<NoteRec>) -> Self {
+    fn from_notes(root: PathBuf, notes: Vec<NoteRec>, entries: EntryRules) -> Self {
         let mut by_id: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         let mut by_path: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         let mut by_slug: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -143,11 +147,13 @@ impl VaultIndex {
         for (index, note) in notes.iter().enumerate() {
             by_id.entry(note.id.clone()).or_default().push(index);
             by_path.entry(nfc(&note.path)).or_default().push(index);
-            let slug = Path::new(&note.path)
-                .file_stem()
-                .and_then(|stem| stem.to_str())
-                .unwrap_or("");
-            by_slug.entry(fold_key(slug)).or_default().push(index);
+            if entries.entry_note(&note.path) != Some(true) {
+                let slug = Path::new(&note.path)
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .unwrap_or("");
+                by_slug.entry(fold_key(slug)).or_default().push(index);
+            }
             let mut seen = BTreeSet::new();
             for alias in &note.aliases {
                 let key = fold_key(alias);
@@ -163,6 +169,7 @@ impl VaultIndex {
             by_path,
             by_slug,
             by_alias,
+            entries,
         }
     }
 
@@ -201,10 +208,14 @@ impl VaultIndex {
     }
 
     fn resolve_path(&self, target: &str) -> Option<Result<Resolved, ResolveError>> {
-        let rel = safe_rel(target)?;
-        let key = nfc(&rel);
+        let rel = safe_rel(target.trim().trim_end_matches('/'))?;
+        let aliased = self.entries.canonical_note(&rel);
+        let key = nfc(aliased.as_deref().unwrap_or(&rel));
         if let Some(idxs) = self.by_path.get(&key) {
             return Some(self.one_note(idxs));
+        }
+        if aliased.is_some() {
+            return None;
         }
         if self.file_exists(&rel) {
             return Some(Ok(Resolved::File { path: rel }));
@@ -226,7 +237,7 @@ impl VaultIndex {
 
     fn file_exists(&self, rel: &str) -> bool {
         let path = self.root.join(rel);
-        path.is_file() && !crate::check::is_note(&self.root, &path)
+        path.is_file() && !crate::check::is_note(&self.root, &path, &self.entries)
     }
 
     fn one_note(&self, idxs: &[usize]) -> Result<Resolved, ResolveError> {

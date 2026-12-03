@@ -206,6 +206,9 @@ fn fatal_from_mv(err: MoveError) -> (EnvelopeCode, String, BTreeMap<String, Valu
             (EnvelopeCode::SlugCollision, message, BTreeMap::new())
         }
         MoveError::RawImmutable(message) => (EnvelopeCode::RawImmutable, message, BTreeMap::new()),
+        MoveError::EntryImmutable(message) => {
+            (EnvelopeCode::EntryImmutable, message, BTreeMap::new())
+        }
         MoveError::LockHeld { .. } => (EnvelopeCode::LockHeld, err.to_string(), BTreeMap::new()),
         MoveError::Io(message) => (EnvelopeCode::Io, message, BTreeMap::new()),
         MoveError::Vault(message) => {
@@ -1268,6 +1271,7 @@ fn error_name(code: EnvelopeCode) -> &'static str {
         EnvelopeCode::NoteArchived => "NOTE_ARCHIVED",
         EnvelopeCode::AliasNotUnique => "ALIAS_NOT_UNIQUE",
         EnvelopeCode::RawImmutable => "RAW_IMMUTABLE",
+        EnvelopeCode::EntryImmutable => "ENTRY_IMMUTABLE",
     }
 }
 

@@ -88,7 +88,8 @@
         "DEST_EXISTS",
         "NOTE_ARCHIVED",
         "ALIAS_NOT_UNIQUE",
-        "RAW_IMMUTABLE"
+        "RAW_IMMUTABLE",
+        "ENTRY_IMMUTABLE"
       ]
     },
     "ErrorObject": {

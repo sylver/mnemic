@@ -97,6 +97,8 @@ pub enum MoveError {
     SlugCollision(String),
     #[error("{0}")]
     RawImmutable(String),
+    #[error("{0}")]
+    EntryImmutable(String),
     #[error("lock held by pid {pid} since {}", since_secs(*since))]
     LockHeld {
         pid: u32,
@@ -151,16 +153,30 @@ fn move_locked(
     })?;
     let shape = dest_shape(root, dest)?;
     let located = locate(&index, root, note, &shape)?;
+    let to = match &shape {
+        DestShape::Directory { dir } => format!("{dir}{}", located.file_name),
+        DestShape::File { rel } => rel.clone(),
+    };
+    let rules = crate::pack::resolve_pack(root)
+        .map(|pack| crate::pack::EntryRules::from_pack(&pack))
+        .unwrap_or_default();
+    if rules.entry_note(&located.path) == Some(true) {
+        return Err(MoveError::EntryImmutable(format!(
+            "{} is an entry note and cannot be moved",
+            located.path
+        )));
+    }
+    if rules.covers(&to) {
+        return Err(MoveError::EntryImmutable(format!(
+            "{to} is inside an entry folder"
+        )));
+    }
     if located.archived {
         return Err(MoveError::NoteArchived(format!(
             "{} is archived",
             located.path
         )));
     }
-    let to = match &shape {
-        DestShape::Directory { dir } => format!("{dir}{}", located.file_name),
-        DestShape::File { rel } => rel.clone(),
-    };
     confine_dest(root, &to)?;
     if located.path == to {
         let from = link_from(root, note, &located.path);

@@ -11,7 +11,7 @@ use crate::clock::Clock;
 use crate::contract::{self, CheckEnvelope, FixChange, FixField};
 use crate::edit::FrontmatterEdit;
 use crate::frontmatter::{self, FrontmatterError};
-use crate::pack::{self, Pack};
+use crate::pack::{self, EntryRules, Pack};
 use crate::ulid::UlidGenerator;
 use crate::vault::Vault;
 use crate::write::{self, WriteTxn};
@@ -81,12 +81,20 @@ fn fix_locked<C: Clock>(
     clock: &C,
     txn: &WriteTxn,
 ) -> Result<FixOutcome, FixError> {
-    let (root, _start, files) = match locate_notes(&vault.root, path) {
+    let root = match crate::vault::canonicalize_within(&vault.root, &vault.root) {
+        Ok((root, _)) => root,
+        Err(crate::vault::ConfineError::Outside(message)) => {
+            return Err(FixError::Outside(message));
+        }
+        Err(crate::vault::ConfineError::Io(message)) => return Err(FixError::Io(message)),
+    };
+    let pack = pack::resolve_pack(&root).ok();
+    let rules = pack.as_ref().map(EntryRules::from_pack).unwrap_or_default();
+    let (root, _start, files) = match locate_notes(&root, path, &rules) {
         Ok(located) => located,
         Err(LocateError::Outside(message)) => return Err(FixError::Outside(message)),
         Err(LocateError::Io(message)) => return Err(FixError::Io(message)),
     };
-    let pack = pack::resolve_pack(&root).ok();
     let mut changes = Vec::new();
     let mut ids = UlidGenerator::from_seed(FIX_ID_SEED);
     if let Some(pack) = &pack {

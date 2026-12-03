@@ -41,6 +41,7 @@ A note is a UTF-8 file whose name ends in `.md`, with these exceptions:
 - The file name is `README.md` or `AGENTS.md`.
 - Any path component, including the file name, starts with `.`. That covers `.mnemic/` and atomic-write temps such as `.welcome.mnemic-tmp-1`.
 - The path is under `sources/raw/`. Those files are immutable raw sources. Tools read them and do not rewrite them.
+- The path is under a folder owned by a type with `entry`, and the file is not `<folder>/<dir>/<entry>`. `<dir>` is one path component. `<folder>/PROFILE.md` and `<folder>/<dir>/other.md` are not notes. Files next to the entry note are data, the same way `sources/raw/` is data.
 
 The note-file set is that walk. Each entry is `symlink_metadata` before `canonicalize_within`, and that check runs before `read_dir` or a file read. A directory symlink is not followed. A file symlink is in the set only when its canonical path is a regular file inside the vault. A FIFO, socket, device, or path `canonicalize_within` rejects is not a note. `check` does not report it, and the path is not opened.
 
@@ -101,7 +102,7 @@ A note has one `id`. Two files with the same `id` are `DUPLICATE_ID`. `aliases` 
 
 Resolution order:
 
-1. Vault-relative path, with or without `.md`.
+1. Vault-relative path, with or without `.md`. For an entry type, `<folder>/<dir>`, `<folder>/<dir>/`, and `<folder>/<dir>/<entry>` are that entry note. The directory name and the entry file stem are not slug keys, so `people/rawl.md` and `dossiers/rawl/PROFILE.md` can both exist. `get rawl` is the person. `get dossiers/rawl` is the dossier. An alias on the entry note is still an alias.
 2. Exact `id`. A link to a ULID is valid.
 3. Exact filename slug, the basename without `.md`.
 4. Exact alias.
@@ -139,6 +140,8 @@ target = "org"
 
 `field.type` is `string`, `strings`, or `date`. `required` marks a field `check` rejects with `MISSING_FIELD` when it is absent. `target` names another type a link field points at.
 
+`entry` is optional. When set, it is one file name that ends in `.md`, has no `/` or `\`, and is not `README.md` or `AGENTS.md`. `folder` must be one non-empty string, not a list. Any other shape is `INVALID_PACK` and the finding names `types/<type>.toml`. `new` then writes `<folder>/<slug>/<entry>`. Under that folder the only note is `<folder>/<dir>/<entry>`.
+
 A `source` note must have `path` or `url` (`MISSING_FIELD` when both are missing). `source` also has `sha256`, the hex digest of the raw bytes. Drift checks compare that field. It is not required for `check` to pass. A `journal` note must have `date`. An email or phone number in `aliases` is `ALIAS_CONTACT`. A `type` outside the pack is `UNKNOWN_TYPE`. A pack file that is not valid TOML, or that breaks this schema, is `INVALID_PACK`.
 
 The ten types are `person`, `org`, `place`, `project`, `idea`, `decision`, `topic`, `source`, `journal`, and `note`.
@@ -153,13 +156,13 @@ Each type carries its body in the `template` string of its TOML file. Built-in t
 
 `mnemic new <type> <title>` creates one note. The filename slug is `deunicode` transliteration, then lowercase ASCII, with spaces and punctuation turned into `-`, repeated dashes collapsed, and dashes trimmed. A title that slugs to empty is `USAGE`.
 
-The file lands in the type's pack folder. A `note` is unfiled, so it lands in `inbox/`. A filed catch-all `note` lives in `notes/`. A `journal` note lands at `journal/YYYY/YYYY-MM-DD.md`. A second journal on that same day lands at `journal/YYYY/YYYY-MM-DD-slug.md`. With no `--date`, `date` is the process local calendar day as `YYYY-MM-DD`, with no time and no offset. `--date` stores that ISO date the same way.
+The file lands in the type's pack folder. A type with `entry` lands at `<folder>/<slug>/<entry>`, and parent directories are created. The collision check for that type is the directory `<folder>/<slug>/`, not the global slug, so an existing `people/rawl.md` does not block `dossiers/rawl/PROFILE.md`. `SLUG_COLLISION` when that directory already exists, and the command does not overwrite it. A `note` is unfiled, so it lands in `inbox/`. A filed catch-all `note` lives in `notes/`. A `journal` note lands at `journal/YYYY/YYYY-MM-DD.md`. A second journal on that same day lands at `journal/YYYY/YYYY-MM-DD-slug.md`. With no `--date`, `date` is the process local calendar day as `YYYY-MM-DD`, with no time and no offset. `--date` stores that ISO date the same way.
 
 `id` is a Crockford ULID from the seedable generator, or `--id` when that flag is itself a Crockford ULID. Anything else is `BAD_ID`. `created` and `updated` are the same RFC 3339 timestamp from the clock. `created_by` is `--as` or `actor` in `mnemic.toml`. With neither, `new` is `USAGE` and the message names both `--as` and `actor`. `status` is `active`. `new` does not write `visibility`.
 
 A `source` note takes `--path` and `--url`. At least one must be non-empty after trimming, and each non-empty value is written as frontmatter `path` or `url`. Other types reject those flags with `USAGE` and write no file. A `source` with neither locator is the same `USAGE` and writes no file.
 
-The same `--id` at the same path is a success no-op and does not rewrite the file. The same `--id` at a different path is `ID_EXISTS`. The new filename slug must not equal any other note's slug or alias, compared case-insensitively after NFC. That is `SLUG_COLLISION`, including a slug in another folder. Notes that already share a slug stay. `new` does not add another. The create is `O_EXCL` under the vault write lock. A destination that canonicalizes outside the vault is `OUTSIDE_VAULT` and is not written. `sources/raw/` is not a create destination.
+The same `--id` at the same path is a success no-op and does not rewrite the file. The same `--id` at a different path is `ID_EXISTS`. The new filename slug must not equal any other note's slug or alias, compared case-insensitively after NFC. That is `SLUG_COLLISION`, including a slug in another folder. An entry type skips that slug check and collides only when `<folder>/<slug>/` already exists. Notes that already share a slug stay. `new` does not add another. The create is `O_EXCL` under the vault write lock. A destination that canonicalizes outside the vault is `OUTSIDE_VAULT` and is not written. `sources/raw/` is not a create destination.
 
 ## Custom types
 
@@ -217,6 +220,6 @@ Deleting a note removes it from the next search. Root `AGENTS.md` and `README.md
 
 Unless `--no-rewrite` is set, `mv` then rewrites incoming wikilinks one file at a time with `atomic_write`. The match is case-insensitive after NFC. Fenced and inline code stay. A link that names an existing alias, such as `[[Kept]]`, stays. `[[slug]]`, `[[slug|label]]`, `[[slug#heading]]`, `![[slug]]`, and a path-style `[[people/slug]]` replace the target slug. A path-style link also replaces the prefix. The label and heading stay. Self-links in the moved note are included. `--no-rewrite` still adds the alias and renames.
 
-A destination that exists as a directory, or ends in `/`, keeps the source basename. Any other destination must end in `.md` or the command is `USAGE`. The path must stay inside the vault. `sources/raw/` is `RAW_IMMUTABLE`. `.mnemic/` is `USAGE`. A path outside the vault is `OUTSIDE_VAULT`. Missing parent directories are created. `mv` does not overwrite a file.
+A destination that exists as a directory, or ends in `/`, keeps the source basename. Any other destination must end in `.md` or the command is `USAGE`. The path must stay inside the vault. `sources/raw/` is `RAW_IMMUTABLE`. An entry note, resolved by id, path, alias, or `<folder>/<dir>`, is `ENTRY_IMMUTABLE`. A destination inside an entry type's folder is the same `ENTRY_IMMUTABLE`, because a note placed there that is not `<folder>/<dir>/<entry>` would stop being a note. Nothing is moved. `.mnemic/` is `USAGE`. A path outside the vault is `OUTSIDE_VAULT`. Missing parent directories are created. `mv` does not overwrite a file.
 
 Every crash point leaves a vault where the old slug still resolves. A later `mv` of the same arguments, when the source path is already gone, resolves that basename as a slug or alias. If that note is already at the destination, `mv` finishes the rewrite and exits 0. If the basename resolves to a different path, to nothing, or to more than one note, the command returns `NOT_FOUND` or `AMBIGUOUS` and writes nothing. It does not move an unrelated note. `MNEMIC_MV_CRASH=after-alias` and `MNEMIC_MV_CRASH=after-rename` exit 97 at those two points so recovery tests can stop the process. The env read is compiled only for debug builds, which is how `cargo test` builds the binary. Release builds ignore it. It is not part of normal use.

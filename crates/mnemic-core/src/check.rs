@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::contract::{Finding, FindingCode};
 use crate::frontmatter::{self, FrontmatterError, ParsedNote};
-use crate::pack::{self, Pack, PackError, TypeDef};
+use crate::pack::{self, EntryRules, Pack, PackError, TypeDef};
 use crate::ulid::is_ulid;
 use crate::vault::Vault;
 
@@ -37,10 +37,12 @@ pub struct CheckReport {
 }
 
 pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal> {
-    let (root, start, files) = match locate_notes(&vault.root, path) {
-        Ok(located) => located,
-        Err(LocateError::Outside(message)) => return Err(CheckFatal::Usage(message)),
-        Err(LocateError::Io(message)) => return Err(CheckFatal::Io(message)),
+    let (root, _) = match crate::vault::canonicalize_within(&vault.root, path) {
+        Ok(confined) => confined,
+        Err(crate::vault::ConfineError::Outside(message)) => {
+            return Err(CheckFatal::Usage(message))
+        }
+        Err(crate::vault::ConfineError::Io(message)) => return Err(CheckFatal::Io(message)),
     };
     let pack = match pack::resolve_pack(&root) {
         Ok(pack) => pack,
@@ -50,6 +52,12 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
                 details: BTreeMap::new(),
             });
         }
+    };
+    let rules = EntryRules::from_pack(&pack);
+    let (root, start, files) = match locate_notes(&root, path, &rules) {
+        Ok(located) => located,
+        Err(LocateError::Outside(message)) => return Err(CheckFatal::Usage(message)),
+        Err(LocateError::Io(message)) => return Err(CheckFatal::Io(message)),
     };
     let mut findings = Vec::new();
     for file in files {
@@ -336,7 +344,7 @@ fn finding(code: FindingCode, message: impl Into<String>, path: String) -> Findi
     }
 }
 
-pub fn is_note(vault_root: &Path, path: &Path) -> bool {
+pub fn is_note(vault_root: &Path, path: &Path, rules: &EntryRules) -> bool {
     let Ok(rel) = path.strip_prefix(vault_root) else {
         return false;
     };
@@ -361,7 +369,11 @@ pub fn is_note(vault_root: &Path, path: &Path) -> bool {
     }) {
         return false;
     }
-    !rel.starts_with(Path::new("sources").join("raw"))
+    if rel.starts_with(Path::new("sources").join("raw")) {
+        return false;
+    }
+    let rel = rel.to_string_lossy().replace('\\', "/");
+    rules.entry_note(&rel).unwrap_or(true)
 }
 
 pub(crate) enum LocateError {
@@ -374,6 +386,7 @@ pub(crate) enum LocateError {
 pub(crate) fn locate_notes(
     vault_root: &Path,
     path: &Path,
+    rules: &EntryRules,
 ) -> Result<(PathBuf, PathBuf, Vec<PathBuf>), LocateError> {
     let (root, start) = match crate::vault::canonicalize_within(vault_root, path) {
         Ok(confined) => confined,
@@ -384,11 +397,11 @@ pub(crate) fn locate_notes(
     };
     let mut files = Vec::new();
     if start.is_file() {
-        if is_note(&root, &start) {
+        if is_note(&root, &start, rules) {
             files.push(start.clone());
         }
     } else {
-        collect_notes(&root, &start, &mut files).map_err(|err| match err {
+        collect_notes(&root, &start, rules, &mut files).map_err(|err| match err {
             CheckFatal::Io(message) | CheckFatal::Usage(message) => LocateError::Io(message),
         })?;
     }
@@ -399,6 +412,7 @@ pub(crate) fn locate_notes(
 pub(crate) fn collect_notes(
     vault_root: &Path,
     dir: &Path,
+    rules: &EntryRules,
     out: &mut Vec<PathBuf>,
 ) -> Result<(), CheckFatal> {
     let listed = match fs::symlink_metadata(dir) {
@@ -432,15 +446,15 @@ pub(crate) fn collect_notes(
             let Ok(canon_meta) = fs::symlink_metadata(&canon) else {
                 continue;
             };
-            if canon_meta.file_type().is_file() && is_note(vault_root, &path) {
+            if canon_meta.file_type().is_file() && is_note(vault_root, &path, rules) {
                 out.push(path);
             }
             continue;
         }
         if file_type.is_dir() {
-            collect_notes(vault_root, &path, out)?;
+            collect_notes(vault_root, &path, rules, out)?;
         } else if file_type.is_file()
-            && is_note(vault_root, &path)
+            && is_note(vault_root, &path, rules)
             && regular_file_inside(vault_root, &path)
         {
             out.push(path);
@@ -473,17 +487,56 @@ mod tests {
     #[test]
     fn note_set_skips_root_docs_dotfiles_and_raw_sources() {
         let root = Path::new("/vault");
-        assert!(is_note(root, Path::new("/vault/log/welcome.md")));
-        assert!(!is_note(root, Path::new("/vault/README.md")));
-        assert!(!is_note(root, Path::new("/vault/AGENTS.md")));
-        assert!(!is_note(root, Path::new("/vault/.secret.md")));
-        assert!(!is_note(root, Path::new("/vault/.mnemic/note.md")));
+        let rules = EntryRules::default();
+        assert!(is_note(root, Path::new("/vault/log/welcome.md"), &rules));
+        assert!(!is_note(root, Path::new("/vault/README.md"), &rules));
+        assert!(!is_note(root, Path::new("/vault/AGENTS.md"), &rules));
+        assert!(!is_note(root, Path::new("/vault/.secret.md"), &rules));
+        assert!(!is_note(root, Path::new("/vault/.mnemic/note.md"), &rules));
         assert!(!is_note(
             root,
-            Path::new("/vault/log/.welcome.mnemic-tmp-1.md")
+            Path::new("/vault/log/.welcome.mnemic-tmp-1.md"),
+            &rules
         ));
-        assert!(!is_note(root, Path::new("/vault/sources/raw/blob.md")));
-        assert!(!is_note(root, Path::new("/vault/types/person.md")));
+        assert!(!is_note(
+            root,
+            Path::new("/vault/sources/raw/blob.md"),
+            &rules
+        ));
+        assert!(!is_note(root, Path::new("/vault/types/person.md"), &rules));
+    }
+
+    #[test]
+    fn entry_folder_keeps_only_the_entry_note() {
+        let root = Path::new("/vault");
+        let rules = EntryRules::from_pack(
+            &crate::pack::load_pack([(
+                "dossier",
+                "schema_version = 1\nfolder = \"dossiers\"\nentry = \"PROFILE.md\"\ntimeline = false\nfield = []\n[state]\nvalues = [\"open\"]\n",
+            )])
+            .expect("pack"),
+        );
+        assert!(is_note(
+            root,
+            Path::new("/vault/dossiers/rawl/PROFILE.md"),
+            &rules
+        ));
+        assert!(!is_note(
+            root,
+            Path::new("/vault/dossiers/rawl/LEDGER.md"),
+            &rules
+        ));
+        assert!(!is_note(
+            root,
+            Path::new("/vault/dossiers/rawl/archive/x.md"),
+            &rules
+        ));
+        assert!(!is_note(
+            root,
+            Path::new("/vault/dossiers/PROFILE.md"),
+            &rules
+        ));
+        assert!(is_note(root, Path::new("/vault/people/rawl.md"), &rules));
     }
 
     #[test]

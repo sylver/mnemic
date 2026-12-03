@@ -351,7 +351,13 @@ fn create_locked(
         }
     })?;
     let rels = destination_rels(def, draft.slug, journal_date.as_deref())?;
-    let rel = choose_rel(root, &index, &rels, draft.id)?;
+    let rel = if def.entry.is_some() {
+        rels.into_iter().next().ok_or_else(|| {
+            NewError::OutsideVault(format!("type {} has no vault folder", def.name))
+        })?
+    } else {
+        choose_rel(root, &index, &rels, draft.id)?
+    };
     if let Some(id) = draft.id {
         match index.resolve(id) {
             Ok(Resolved::Note { path, .. }) if path == rel => {
@@ -373,7 +379,18 @@ fn create_locked(
         }
     }
     let stem = file_stem(&rel);
-    if slug_taken(&index, &stem) {
+    if def.entry.is_some() {
+        let dir = Path::new(&rel)
+            .parent()
+            .and_then(|parent| parent.to_str())
+            .unwrap_or("");
+        if path_taken(root, dir)? {
+            return Err(NewError::SlugCollision(format!(
+                "slug {} matches another note",
+                draft.slug
+            )));
+        }
+    } else if slug_taken(&index, &stem) {
         return Err(NewError::SlugCollision(format!(
             "slug {stem} matches another note"
         )));
@@ -426,6 +443,8 @@ fn destination_rels(
             format!("{folder}/{year}/{date}.md"),
             format!("{folder}/{year}/{date}-{slug}.md"),
         ])
+    } else if let Some(entry) = &def.entry {
+        Ok(vec![format!("{folder}/{slug}/{entry}")])
     } else {
         Ok(vec![format!("{folder}/{slug}.md")])
     }
