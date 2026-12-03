@@ -107,9 +107,6 @@ pub enum Command {
         /// Actor stored in `created_by`. Overrides `actor` in `mnemic.toml`.
         #[arg(long = "as")]
         actor: Option<String>,
-        /// Journal `date` as `YYYY-MM-DD`. Defaults to the process local date.
-        #[arg(long)]
-        date: Option<String>,
         /// Source frontmatter `path`. Rejected for every other type.
         #[arg(long)]
         path: Option<String>,

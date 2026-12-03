@@ -15,23 +15,6 @@ A file `<vault>/types/<type>.toml` replaces that type declaration whole. Its opt
   - `aliases` strings optional
   - `date` date optional
 
-## idea
-
-- folders: `ideas`
-- timeline: no
-- states: `open`, `parked`, `adopted`
-- fields:
-  - `aliases` strings optional
-
-## journal
-
-- folders: `journal`
-- timeline: yes
-- states: `open`, `closed`
-- fields:
-  - `date` date required
-  - `aliases` strings optional
-
 ## note
 
 - folders: `inbox`, `notes`
@@ -87,13 +70,5 @@ A file `<vault>/types/<type>.toml` replaces that type declaration whole. Its opt
   - `path` string optional
   - `url` string optional
   - `sha256` string optional
-  - `aliases` strings optional
-
-## topic
-
-- folders: `topics`
-- timeline: no
-- states: `active`, `archived`
-- fields:
   - `aliases` strings optional
 

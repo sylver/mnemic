@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The built-in pack is seven types (`person`, `org`, `place`, `project`, `decision`, `source`, `note`) as of 2026-12-03. `idea`, `topic`, and `journal` are not built in.
 
 ## Date
 

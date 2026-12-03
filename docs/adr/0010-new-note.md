@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. An entry type collides on its directory, not the global slug, by [ADR-0017](0017-entry-types.md).
+Accepted. An entry type collides on its directory, not the global slug, by [ADR-0017](0017-entry-types.md). The journal filing path and the `--date` flag were removed on 2026-12-03. A declared `date` is `--field date=`.
 
 ## Date
 

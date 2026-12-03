@@ -89,10 +89,23 @@ fn empty_dir_scaffolds_vault_without_copying_templates_or_git() {
         "mnemic.toml",
         "README.md",
         ".gitignore",
+        "decisions/.gitkeep",
         "inbox/.gitkeep",
+        "notes/.gitkeep",
+        "orgs/.gitkeep",
         "people/.gitkeep",
+        "places/.gitkeep",
+        "projects/.gitkeep",
+        "sources/.gitkeep",
     ] {
         assert!(created.iter().any(|path| path == required), "{created:?}");
+    }
+    for absent in ["ideas", "topics", "journal"] {
+        assert!(
+            !created.iter().any(|path| path.starts_with(absent)),
+            "{absent} in {created:?}"
+        );
+        assert!(!dir.path().join(absent).exists(), "{absent}");
     }
     assert!(names(&body, "skipped").is_empty());
     let readme = fs::read_to_string(dir.path().join("README.md")).expect("readme");

@@ -8,11 +8,6 @@ expression: stdout
     "errors": [
       {
         "code": "MISSING_FIELD",
-        "message": "missing date",
-        "path": "missing-field/journal.md"
-      },
-      {
-        "code": "MISSING_FIELD",
         "message": "missing path or url",
         "path": "missing-field/source.md"
       }
@@ -21,7 +16,7 @@ expression: stdout
   },
   "error": {
     "code": "CHECK_FAILED",
-    "message": "check found 2 errors",
+    "message": "check found 1 error",
     "details": {}
   }
 }

@@ -134,11 +134,11 @@ Failures: `NOT_FOUND`, `AMBIGUOUS` with `error.details.candidates`, `OUTSIDE_VAU
 
 Create a note from a type template.
 
-Synopsis: `mnemic new <type> <title> --id <ulid> --as <actor> --date <date> --path <path> --url <url> --field <key=value> --json --vault <path>`
+Synopsis: `mnemic new <type> <title> --id <ulid> --as <actor> --path <path> --url <url> --field <key=value> --json --vault <path>`
 
 Example: `mnemic new note "Probe note" --as sylver --json --vault .`
 
-Pass `--as` on every `new`. `--date` sets journal `date`. A `source` note needs a non-empty `--path` or `--url` (or both). Other types reject those flags.
+Pass `--as` on every `new`. A `source` note needs a non-empty `--path` or `--url` (or both). Other types reject those flags. A declared `date` is `--field date=`.
 
 Success `data`: `id`, `path`, `noop`. `path` is vault-relative. `noop` is true only when that id is already the note at that path.
 
@@ -146,7 +146,7 @@ A type with `entry = "PROFILE.md"` and `folder = "dossiers"` creates `dossiers/<
 
 Failures: `UNKNOWN_TYPE`, `BAD_ID`, `ID_EXISTS` (that id is already another path), `SLUG_COLLISION` (the new slug equals another slug or alias, or an entry directory already exists), `MISSING_TEMPLATE`, `USAGE` (empty slug, missing author, locator flags on a non-source, a source with no locator, a bad `--field`, or a missing required field), `OUTSIDE_VAULT`, `IO`, `LOCK_HELD`.
 
-`--field key=value` sets a declared field, `state`, `tags`, or `title` when the note is created. Repeat it to build a list. Do not combine `--path` with `--field path=`, `--url` with `--field url=`, or `--date` with `--field date=`.
+`--field key=value` sets a declared field, `state`, `tags`, or `title` when the note is created. Repeat it to build a list. Do not combine `--path` with `--field path=`, or `--url` with `--field url=`.
 
 ### set
 
@@ -245,12 +245,9 @@ One line per built-in type. Folders, fields, timeline, and states are generated 
 Custom types are one file, `types/<name>.toml`, with an optional `template` string. A `*.md` file directly under `types/` is `INVALID_PACK`. After `mnemic check` accepts the pack, `mnemic new <name>` creates a note of that type. Steps, field checks, and shipping types from a skill are in [docs/format.md](../../../../docs/format.md).
 
 - `decision` lives in `decisions/`, timeline on, states `proposed`, `accepted`, `superseded`.
-- `idea` lives in `ideas/`, timeline off, states `open`, `parked`, `adopted`.
-- `journal` lives in `journal/`, timeline on, states `open`, `closed`, required `date`.
 - `note` lives in `inbox/` or `notes/`, timeline off, states `open`, `filed`.
 - `org` lives in `orgs/`, timeline off, states `active`, `dissolved`.
 - `person` lives in `people/`, timeline off, states `current`, `former`.
 - `place` lives in `places/`, timeline off, states `current`, `former`.
 - `project` lives in `projects/`, timeline off, states `active`, `paused`, `done`.
 - `source` lives in `sources/`, timeline off, states `unread`, `read`, `archived`.
-- `topic` lives in `topics/`, timeline off, states `active`, `archived`.

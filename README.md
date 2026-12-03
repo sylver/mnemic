@@ -97,12 +97,11 @@ Every command accepts `--json` and `--vault <path>`. Run `mnemic <command> --hel
 | Type | Folder | Type | Folder |
 | --- | --- | --- | --- |
 | `person` | `people/` | `decision` | `decisions/` |
-| `org` | `orgs/` | `topic` | `topics/` |
-| `place` | `places/` | `source` | `sources/` |
-| `project` | `projects/` | `journal` | `journal/` |
-| `idea` | `ideas/` | `note` | `notes/`, `inbox/` |
+| `org` | `orgs/` | `source` | `sources/` |
+| `place` | `places/` | `note` | `notes/`, `inbox/` |
+| `project` | `projects/` | | |
 
-`decision` and `journal` notes have a timeline for `mnemic log`. A vault can add or override types in `types/<name>.toml`; see [the format doc](docs/format.md).
+`decision` notes have a timeline for `mnemic log`. A vault can add or override types in `types/<name>.toml`; see [the format doc](docs/format.md).
 
 ## Built for agents
 

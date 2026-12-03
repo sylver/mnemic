@@ -142,9 +142,11 @@ target = "org"
 
 `entry` is optional. When set, it is one file name that ends in `.md`, has no `/` or `\`, and is not `README.md` or `AGENTS.md`. `folder` must be one non-empty string, not a list. Any other shape is `INVALID_PACK` and the finding names `types/<type>.toml`. `new` then writes `<folder>/<slug>/<entry>`. Under that folder the only note is `<folder>/<dir>/<entry>`.
 
-A `source` note must have `path` or `url` (`MISSING_FIELD` when both are missing). `source` also has `sha256`, the hex digest of the raw bytes. Drift checks compare that field. It is not required for `check` to pass. A `journal` note must have `date`. An email or phone number in `aliases` is `ALIAS_CONTACT`. A `type` outside the pack is `UNKNOWN_TYPE`. A pack file that is not valid TOML, or that breaks this schema, is `INVALID_PACK`.
+A `source` note must have `path` or `url` (`MISSING_FIELD` when both are missing). `source` also has `sha256`, the hex digest of the raw bytes. Drift checks compare that field. It is not required for `check` to pass. An email or phone number in `aliases` is `ALIAS_CONTACT`. A `type` outside the pack is `UNKNOWN_TYPE`. A pack file that is not valid TOML, or that breaks this schema, is `INVALID_PACK`.
 
-The ten types are `person`, `org`, `place`, `project`, `idea`, `decision`, `topic`, `source`, `journal`, and `note`.
+The seven types are `person`, `org`, `place`, `project`, `decision`, `source`, and `note`.
+
+A vault that already contains notes of type `idea`, `topic`, or `journal` fails `check` with `UNKNOWN_TYPE` until those notes are recast to a kept type or a custom type of that name is added. This release does not ship a migrator.
 
 ## Templates
 
@@ -156,7 +158,7 @@ Each type carries its body in the `template` string of its TOML file. Built-in t
 
 `mnemic new <type> <title>` creates one note. The filename slug is `deunicode` transliteration, then lowercase ASCII, with spaces and punctuation turned into `-`, repeated dashes collapsed, and dashes trimmed. A title that slugs to empty is `USAGE`.
 
-The file lands in the type's pack folder. A type with `entry` lands at `<folder>/<slug>/<entry>`, and parent directories are created. The collision check for that type is the directory `<folder>/<slug>/`, not the global slug, so an existing `people/rawl.md` does not block `dossiers/rawl/PROFILE.md`. `SLUG_COLLISION` when that directory already exists, and the command does not overwrite it. A `note` is unfiled, so it lands in `inbox/`. A filed catch-all `note` lives in `notes/`. A `journal` note lands at `journal/YYYY/YYYY-MM-DD.md`. A second journal on that same day lands at `journal/YYYY/YYYY-MM-DD-slug.md`. With no `--date`, `date` is the process local calendar day as `YYYY-MM-DD`, with no time and no offset. `--date` stores that ISO date the same way.
+The file lands in the type's pack folder. A type with `entry` lands at `<folder>/<slug>/<entry>`, and parent directories are created. The collision check for that type is the directory `<folder>/<slug>/`, not the global slug, so an existing `people/rawl.md` does not block `dossiers/rawl/PROFILE.md`. `SLUG_COLLISION` when that directory already exists, and the command does not overwrite it. A `note` is unfiled, so it lands in `inbox/`. A filed catch-all `note` lives in `notes/`. A declared `date` field is set with `--field date=`.
 
 `id` is a Crockford ULID from the seedable generator, or `--id` when that flag is itself a Crockford ULID. Anything else is `BAD_ID`. `created` and `updated` are the same RFC 3339 timestamp from the clock. `created_by` is `--as` or `actor` in `mnemic.toml`. With neither, `new` is `USAGE` and the message names both `--as` and `actor`. `status` is `active`. `new` does not write `visibility`.
 
@@ -196,7 +198,7 @@ A `date` is `YYYY-MM-DD` or an RFC 3339 datetime with an offset, written unquote
 
 `replace_sequence` replaces a single-line value or a pure block sequence (`- ` items) with that flow line and copies every other byte. A `|` or `>` block scalar, or a nested mapping, is `USAGE` and the file is left unchanged. `replace` still refuses a value that spans lines.
 
-`set` checks every field before it takes the lock, then reads the note again inside the lock. `changed` lists the keys whose bytes changed, in argument order, and does not include `updated`. When nothing changed, `set` does not write the file and does not stamp `updated`. `new` refuses a missing `required = true` field and writes no file. `--path` with `--field path=`, `--url` with `--field url=`, and `--date` with `--field date=` are `USAGE`.
+`set` checks every field before it takes the lock, then reads the note again inside the lock. `changed` lists the keys whose bytes changed, in argument order, and does not include `updated`. When nothing changed, `set` does not write the file and does not stamp `updated`. `new` refuses a missing `required = true` field and writes no file. `--path` with `--field path=`, and `--url` with `--field url=`, are `USAGE`.
 
 `set` does not unset a key, write `aliases` or `supersedes`, or resolve link targets. `check` remains the broken-link reporter.
 
