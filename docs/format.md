@@ -182,7 +182,7 @@ A new name adds a custom type. The same name replaces the built-in declaration w
 
 `check` validates custom fields the same way it validates built-in fields. A required field that is absent is `MISSING_FIELD`. A link on a field with `target` that does not resolve is `BROKEN_LINK`. `check` does not validate `state` values, the `date` kind, or that a resolved link target has the named type. Unknown keys are kept.
 
-Optional managed types ship later under `contrib/types/<name>/`. They are never installed by default. The binary never reads or copies them. A user opts in by copying files into `<vault>/types/` by hand or through a skill. None ship yet.
+Optional managed types ship under `contrib/types/<name>/`. The shadow type ships at `contrib/types/shadow/`. They are never installed by default. `init` never copies from `contrib/`. The binary never reads that folder. A vault opts in by copying `shadow.toml` into `<vault>/types/` when the file is missing. Leave the vault file when its bytes match the shipped file. Never overwrite a file that differs. Report that path instead. Commit the copied file with the vault. A skill may perform that copy. The binary has no command for it.
 
 ## Frontmatter edits
 
