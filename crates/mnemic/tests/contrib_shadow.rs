@@ -1,0 +1,232 @@
+mod common;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Output;
+
+use serde_json::Value;
+
+fn repo() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn contrib() -> PathBuf {
+    repo().join("contrib/types/shadow")
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).expect("create dest");
+    for entry in fs::read_dir(from).expect("read dir") {
+        let entry = entry.expect("dir entry");
+        let dest = to.join(entry.file_name());
+        let kind = entry.file_type().expect("file type");
+        if kind.is_dir() {
+            copy_tree(&entry.path(), &dest);
+        } else {
+            fs::copy(entry.path(), &dest).expect("copy file");
+        }
+    }
+}
+
+fn run(dir: &Path, args: &[&str]) -> Output {
+    let mut command = common::mnemic();
+    command.current_dir(dir);
+    command.args(args).output().expect("run mnemic")
+}
+
+fn json_value(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout).expect("json stdout")
+}
+
+fn code(output: &Output) -> String {
+    json_value(output)["error"]["code"]
+        .as_str()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn init_vault() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("temp");
+    let output = run(dir.path(), &["init", "--json", "--as", "sylver"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    dir
+}
+
+fn skill_text() -> String {
+    let root = contrib().join("skill");
+    let mut combined = String::new();
+    for name in [
+        "SKILL.md",
+        "FILTER.md",
+        "SOURCES-FORMAT.md",
+        "LEDGER-FORMAT.md",
+        "ARCHIVE-FORMAT.md",
+        "INDEX-FORMAT.md",
+        "PROFILE-FORMAT.md",
+    ] {
+        let text =
+            fs::read_to_string(root.join(name)).unwrap_or_else(|_| format!("missing {name}"));
+        combined.push_str(&text);
+        combined.push('\n');
+    }
+    combined
+}
+
+#[test]
+fn b1_new_shadow_writes_profile_and_links_the_person() {
+    let dir = init_vault();
+    fs::create_dir_all(dir.path().join("types")).expect("types");
+    fs::copy(
+        contrib().join("shadow.toml"),
+        dir.path().join("types/shadow.toml"),
+    )
+    .expect("copy shadow type");
+    let person = run(
+        dir.path(),
+        &["new", "person", "Ada Example", "--as", "sylver", "--json"],
+    );
+    assert_eq!(person.status.code(), Some(0), "{person:?}");
+    let created = run(
+        dir.path(),
+        &[
+            "new",
+            "shadow",
+            "Ada Example",
+            "--as",
+            "sylver",
+            "--field",
+            "person=people/ada-example",
+            "--json",
+        ],
+    );
+    assert_eq!(created.status.code(), Some(0), "{created:?}");
+    let created_body = json_value(&created);
+    assert_eq!(
+        created_body["data"]["path"],
+        "shadows/ada-example/PROFILE.md"
+    );
+    let profile =
+        fs::read_to_string(dir.path().join("shadows/ada-example/PROFILE.md")).expect("profile");
+    for heading in [
+        "## Frame",
+        "## Questions",
+        "## Tests",
+        "## Refusals",
+        "## Distinctions",
+        "## Updates",
+        "## Claims",
+    ] {
+        assert!(
+            profile.contains(heading),
+            "{heading} missing from {profile}"
+        );
+    }
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{check:?}");
+    assert_eq!(json_value(&check)["ok"], true);
+    let links = run(dir.path(), &["links", "people/ada-example", "--json"]);
+    assert_eq!(links.status.code(), Some(0), "{links:?}");
+    let shadow_id = created_body["data"]["id"].as_str().expect("id");
+    let backlinks = json_value(&links)["data"]["backlinks"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        backlinks
+            .iter()
+            .any(|edge| { edge["kind"] == "frontmatter:person" && edge["source"] == shadow_id }),
+        "{backlinks:?}"
+    );
+}
+
+#[test]
+fn b2_fixture_check_ignores_sibling_data_and_get_returns_profile() {
+    let dir = tempfile::tempdir().expect("temp");
+    copy_tree(&contrib().join("fixtures/vault"), dir.path());
+    let shipped = fs::read(contrib().join("shadow.toml")).expect("shipped type");
+    let copied = fs::read(dir.path().join("types/shadow.toml")).expect("fixture type");
+    assert_eq!(
+        shipped, copied,
+        "fixture type file drifted from shadow.toml"
+    );
+
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{check:?}");
+    assert_eq!(json_value(&check)["ok"], true);
+
+    let search = run(
+        dir.path(),
+        &["search", "shadow-ledger-only-needle", "--json"],
+    );
+    assert_eq!(search.status.code(), Some(0), "{search:?}");
+    let hits = json_value(&search)["data"]["hits"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert!(hits.is_empty(), "{hits:?}");
+
+    let got = run(dir.path(), &["get", "shadows/ada-example", "--json"]);
+    assert_eq!(got.status.code(), Some(0), "{got:?}");
+    assert_eq!(
+        json_value(&got)["data"]["path"],
+        "shadows/ada-example/PROFILE.md"
+    );
+}
+
+#[test]
+fn b3_and_b5_skill_text_states_the_method_and_the_copy_rule() {
+    let skill = fs::read_to_string(contrib().join("skill/SKILL.md")).expect("SKILL.md");
+    let filter = fs::read_to_string(contrib().join("skill/FILTER.md")).expect("FILTER.md");
+    let lower_skill = skill.to_ascii_lowercase();
+    for mode in ["## Install", "## Create", "## Refresh", "## Consult"] {
+        assert!(skill.contains(mode), "{mode}");
+    }
+    assert!(lower_skill.contains("sources.md"));
+    assert!(skill.contains("LEDGER.md"));
+    assert!(lower_skill.contains("archive"));
+    assert!(lower_skill.contains("index"));
+    assert!(lower_skill.contains("domains"));
+    assert!(skill.contains("FILTER.md"));
+    let profile_at = lower_skill.find("profile").expect("profile");
+    let index_at = lower_skill.find("index").expect("index");
+    let archive_at = lower_skill[index_at..]
+        .find("archive")
+        .map(|offset| index_at + offset)
+        .expect("archive after index");
+    assert!(profile_at < index_at && index_at < archive_at);
+    assert!(lower_skill.contains("mnemic check"));
+    assert!(!lower_skill.contains("council"));
+    assert!(!lower_skill.contains("persona"));
+    assert!(lower_skill.contains("credentials stay in the harness"));
+    assert!(lower_skill.contains("never in the vault"));
+    for rule in ["F0", "F1", "F2", "F3", "F4", "F5", "F6"] {
+        assert!(filter.contains(rule), "{rule}");
+    }
+    assert!(filter
+        .to_ascii_lowercase()
+        .contains("drop a reply by default"));
+    assert!(lower_skill.contains("when missing"));
+    assert!(lower_skill.contains("bytes match"));
+    assert!(lower_skill.contains("never overwrite"));
+    assert!(lower_skill.contains("report that path"));
+    let tree = skill_text().to_ascii_lowercase();
+    assert!(tree.contains("sources.md"));
+    assert!(tree.contains("ledger.md"));
+    assert!(!tree.contains("council"));
+    assert!(!tree.contains("persona"));
+    assert!(!tree.contains("hermes_home"));
+}
+
+#[test]
+fn b4_init_does_not_copy_shadow_and_new_is_unknown_type() {
+    let dir = init_vault();
+    assert!(!dir.path().join("types/shadow.toml").exists());
+    assert!(!dir.path().join("types").exists());
+    let unknown = run(
+        dir.path(),
+        &["new", "shadow", "Ada Example", "--as", "sylver", "--json"],
+    );
+    assert_eq!(unknown.status.code(), Some(2), "{unknown:?}");
+    assert_eq!(code(&unknown), "UNKNOWN_TYPE");
+    assert!(!dir.path().join("shadows").exists());
+}
