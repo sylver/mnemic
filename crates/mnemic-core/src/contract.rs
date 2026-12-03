@@ -408,7 +408,7 @@ fn render_markdown() -> String {
          | Code | Meaning |\n\
          | --- | --- |\n\
          | `BAD_ID` | `id` is present and is not a 26-character ULID |\n\
-         | `MISSING_FIELD` | A required core field is absent, a source note has neither `path` nor `url`, or a required type field such as journal `date` is absent |\n\
+         | `MISSING_FIELD` | A required core field is absent, a source note has neither `path` nor `url`, or a required type field is absent |\n\
          | `BAD_FRONTMATTER` | No frontmatter, a non-mapping, a duplicate YAML key, an unterminated `---` fence, or a present core field with an invalid value |\n\
          | `UNKNOWN_TYPE` | `type` is not in the loaded pack |\n\
          | `ALIAS_CONTACT` | An `aliases` entry is an email address or a phone number |\n\
@@ -458,9 +458,9 @@ fn render_markdown() -> String {
          `ok`, `data.query`, `data.hits[]` with `id`, `path`, `title`, `type`, `snippet`, \
          `section`, `score`, and `error: null`.\n\n\
          ## `mnemic new`\n\n\
-         `mnemic new <type> <title> [--id <ulid>] [--as <actor>] [--date <ISO-date>] [--path <path>] [--url <url>] [--field <key=value>]... --json` prints one JSON document.\n\n\
+         `mnemic new <type> <title> [--id <ulid>] [--as <actor>] [--path <path>] [--url <url>] [--field <key=value>]... --json` prints one JSON document.\n\n\
          Success is `ok: true`, `error: null`, exit 0, and `data` with `id`, `path`, and `noop`. `path` is vault-relative. `noop` is true only when that `id` is already the note at that path. The file is not rewritten.\n\n\
-         `--field` is `key=value`, split at the first `=`. It writes a declared field of the type, or `state`, `tags`, or `title`, after the core keys. A repeated `--field` builds a `strings` or `tags` list. A second `--field` for any other key is `USAGE`. `--path` together with `--field path=`, `--url` together with `--field url=`, and `--date` together with `--field date=` are `USAGE`. After the fields are applied, a missing `required = true` field is `USAGE` and no file is written.\n\n\
+         `--field` is `key=value`, split at the first `=`. It writes a declared field of the type, or `state`, `tags`, or `title`, after the core keys. A repeated `--field` builds a `strings` or `tags` list. A second `--field` for any other key is `USAGE`. `--path` together with `--field path=`, and `--url` together with `--field url=`, are `USAGE`. After the fields are applied, a missing `required = true` field is `USAGE` and no file is written.\n\n\
          `UNKNOWN_TYPE`, `BAD_ID`, `ID_EXISTS`, `SLUG_COLLISION`, `MISSING_TEMPLATE`, `USAGE`, and `OUTSIDE_VAULT` are fatal for `new`. Exit 2. `LOCK_HELD` is exit 75. `IO` is exit 1. `BAD_ID` means `--id` is not a 26-character Crockford ULID. `ID_EXISTS` means that id is already a note at a different path. `SLUG_COLLISION` means the new filename slug equals another note's slug or alias after NFC case-folding, or, for an entry type, that `<folder>/<slug>/` already exists. `MISSING_TEMPLATE` means the type has no body template. `USAGE` includes an empty slug, a missing author, a bad field, a missing required field, `--path` or `--url` on a type other than `source`, and a `source` note with neither a non-empty `--path` nor a non-empty `--url` (a `--field` locator counts). The author message names both `--as` and `actor`. A `source` note writes each non-empty locator into frontmatter `path` and `url`.\n\n\
          ## `mnemic set`\n\n\
          `mnemic set <note> (--field <key=value>)... (--add <key=value>)... [--json] [--vault <path>]` prints one JSON document. `<note>` is a path, id, slug, or alias. At least one `--field` or `--add` is required.\n\n\

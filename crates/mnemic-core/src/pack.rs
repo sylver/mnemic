@@ -93,15 +93,12 @@ impl Pack {
 pub fn core_pack() -> Result<Pack, PackError> {
     load_pack([
         ("decision", include_str!("../pack/core/decision.toml")),
-        ("idea", include_str!("../pack/core/idea.toml")),
-        ("journal", include_str!("../pack/core/journal.toml")),
         ("note", include_str!("../pack/core/note.toml")),
         ("org", include_str!("../pack/core/org.toml")),
         ("person", include_str!("../pack/core/person.toml")),
         ("place", include_str!("../pack/core/place.toml")),
         ("project", include_str!("../pack/core/project.toml")),
         ("source", include_str!("../pack/core/source.toml")),
-        ("topic", include_str!("../pack/core/topic.toml")),
     ])
 }
 
@@ -491,22 +488,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn core_pack_loads_ten_types() {
+    fn core_pack_loads_seven_types() {
         let pack = core_pack().expect("core pack");
         let names: Vec<_> = pack.names().collect();
         assert_eq!(
             names,
-            [
-                "decision", "idea", "journal", "note", "org", "person", "place", "project",
-                "source", "topic"
-            ]
+            ["decision", "note", "org", "person", "place", "project", "source"]
         );
         assert_eq!(pack.get("note").expect("note").folders, ["inbox", "notes"]);
         let source = pack.get("source").expect("source");
         assert!(source.fields.iter().any(|field| {
             field.name == "sha256" && field.kind == FieldKind::String && field.target.is_none()
         }));
-        assert!(pack.get("journal").expect("journal").timeline);
+        assert!(pack.get("decision").expect("decision").timeline);
         assert_eq!(
             pack.get("person").expect("person").folders,
             ["people".to_string()]
@@ -602,15 +596,12 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/good");
         let notes = [
             ("decisions/folder.md", "decision"),
-            ("ideas/pack.md", "idea"),
-            ("log/welcome.md", "journal"),
             ("notes/scratch.md", "note"),
             ("orgs/rivendell.md", "org"),
             ("people/ada.md", "person"),
             ("places/shire.md", "place"),
             ("projects/mnemic.md", "project"),
             ("sources/blob.md", "source"),
-            ("topics/types.md", "topic"),
         ];
         for (rel, type_name) in notes {
             let text = fs::read_to_string(root.join(rel)).expect(rel);

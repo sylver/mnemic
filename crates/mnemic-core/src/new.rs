@@ -9,7 +9,7 @@ use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-use chrono::{DateTime, NaiveDate};
+use chrono::DateTime;
 use serde::Serialize;
 
 use crate::clock::Clock;
@@ -31,7 +31,6 @@ pub struct NewRequest<'a> {
     pub title: &'a str,
     pub id: Option<&'a str>,
     pub actor: Option<&'a str>,
-    pub date: Option<&'a str>,
     /// Source frontmatter `path`. Other types reject the flag.
     pub path: Option<&'a str>,
     /// Source frontmatter `url`. Other types reject the flag.
@@ -144,9 +143,6 @@ pub fn create_note(request: NewRequest<'_>) -> Result<NewResult, NewError> {
             return Err(NewError::BadId("--id must be a Crockford ULID".to_string()));
         }
     }
-    if let Some(date) = request.date {
-        parse_iso_date(date)?;
-    }
     let assignments = request
         .fields
         .iter()
@@ -161,11 +157,6 @@ pub fn create_note(request: NewRequest<'_>) -> Result<NewResult, NewError> {
     if request.url.is_some() && assignments.iter().any(|field| field.key == "url") {
         return Err(NewError::Usage(
             "--url and --field url= cannot be combined".to_string(),
-        ));
-    }
-    if request.date.is_some() && assignments.iter().any(|field| field.key == "date") {
-        return Err(NewError::Usage(
-            "--date and --field date= cannot be combined".to_string(),
         ));
     }
     let (root, config) =
@@ -197,9 +188,6 @@ pub fn create_note(request: NewRequest<'_>) -> Result<NewResult, NewError> {
     )?;
     let mut present: BTreeSet<&str> = BTreeSet::new();
     present.insert("title");
-    if request.type_name == "journal" || extras.iter().any(|(key, _)| key == "date") {
-        present.insert("date");
-    }
     if source_path.is_some() || extras.iter().any(|(key, _)| key == "path") {
         present.insert("path");
     }
@@ -216,7 +204,6 @@ pub fn create_note(request: NewRequest<'_>) -> Result<NewResult, NewError> {
         type_name,
         title,
         id,
-        date,
         clock,
         ids,
         lock_timeout,
@@ -228,7 +215,6 @@ pub fn create_note(request: NewRequest<'_>) -> Result<NewResult, NewError> {
         slug: &slug,
         id,
         actor: &actor,
-        date,
         source_path: source_path.as_deref(),
         source_url: source_url.as_deref(),
         extras,
@@ -294,7 +280,6 @@ struct Draft<'a> {
     slug: &'a str,
     id: Option<&'a str>,
     actor: &'a str,
-    date: Option<&'a str>,
     source_path: Option<&'a str>,
     source_url: Option<&'a str>,
     extras: Vec<(String, String)>,
@@ -311,11 +296,6 @@ fn create_locked(
     let def = pack
         .get(draft.type_name)
         .ok_or_else(|| NewError::UnknownType(format!("unknown type {}", draft.type_name)))?;
-    if draft.date.is_some() && def.name != "journal" {
-        return Err(NewError::Usage(
-            "--date applies to journal notes".to_string(),
-        ));
-    }
     let body = match def
         .template
         .as_deref()
@@ -329,28 +309,12 @@ fn create_locked(
             )))
         }
     };
-    let journal_date = if def.name == "journal" {
-        Some(match draft.date {
-            Some(date) => date.to_string(),
-            None => draft
-                .extras
-                .iter()
-                .find(|(key, _)| key == "date")
-                .map(|(_, yaml)| yaml.clone())
-                .unwrap_or_else(local_iso_date),
-        })
-    } else {
-        None
-    };
-    if journal_date.is_some() {
-        draft.extras.retain(|(key, _)| key != "date");
-    }
     let index = VaultIndex::load(root).map_err(|err| match err {
         crate::check::CheckFatal::Usage(message) | crate::check::CheckFatal::Io(message) => {
             NewError::Io(message)
         }
     })?;
-    let rels = destination_rels(def, draft.slug, journal_date.as_deref())?;
+    let rels = destination_rels(def, draft.slug)?;
     let rel = if def.entry.is_some() {
         rels.into_iter().next().ok_or_else(|| {
             NewError::OutsideVault(format!("type {} has no vault folder", def.name))
@@ -407,7 +371,6 @@ fn create_locked(
         title: draft.title,
         stamp: &stamp(draft.clock),
         actor: draft.actor,
-        date: journal_date.as_deref(),
         source_path: draft.source_path,
         source_url: draft.source_url,
         extras: &draft.extras,
@@ -426,24 +389,13 @@ fn create_locked(
     }
 }
 
-fn destination_rels(
-    def: &TypeDef,
-    slug: &str,
-    journal_date: Option<&str>,
-) -> Result<Vec<String>, NewError> {
+fn destination_rels(def: &TypeDef, slug: &str) -> Result<Vec<String>, NewError> {
     let folder = def
         .folders
         .first()
         .filter(|folder| plain_relative(folder))
         .ok_or_else(|| NewError::OutsideVault(format!("type {} has no vault folder", def.name)))?;
-    if def.name == "journal" {
-        let date = journal_date.unwrap_or("");
-        let year = date.get(..4).unwrap_or("");
-        Ok(vec![
-            format!("{folder}/{year}/{date}.md"),
-            format!("{folder}/{year}/{date}-{slug}.md"),
-        ])
-    } else if let Some(entry) = &def.entry {
+    if let Some(entry) = &def.entry {
         Ok(vec![format!("{folder}/{slug}/{entry}")])
     } else {
         Ok(vec![format!("{folder}/{slug}.md")])
@@ -565,7 +517,6 @@ struct Rendered<'a> {
     title: &'a str,
     stamp: &'a str,
     actor: &'a str,
-    date: Option<&'a str>,
     source_path: Option<&'a str>,
     source_url: Option<&'a str>,
     extras: &'a [(String, String)],
@@ -582,11 +533,6 @@ fn render_note(note: &Rendered<'_>) -> Result<String, NewError> {
         schema_version = note.schema_version,
         stamp = note.stamp,
     );
-    if let Some(date) = note.date {
-        text.push_str("date: ");
-        text.push_str(date);
-        text.push('\n');
-    }
     if let Some(path) = note.source_path {
         text.push_str("path: ");
         text.push_str(&yaml_string(path));
@@ -643,15 +589,6 @@ fn stamp(clock: &dyn Clock) -> String {
     let millis = i64::try_from(clock.unix_millis()).unwrap_or(0);
     let dt = DateTime::from_timestamp_millis(millis).unwrap_or(DateTime::UNIX_EPOCH);
     dt.format("%Y-%m-%dT%H:%M:%SZ").to_string()
-}
-
-fn local_iso_date() -> String {
-    chrono::Local::now().format("%Y-%m-%d").to_string()
-}
-
-fn parse_iso_date(value: &str) -> Result<NaiveDate, NewError> {
-    NaiveDate::parse_from_str(value, "%Y-%m-%d")
-        .map_err(|_| NewError::Usage(format!("--date must be an ISO date, got {value}")))
 }
 
 fn pack_error(err: PackError) -> NewError {

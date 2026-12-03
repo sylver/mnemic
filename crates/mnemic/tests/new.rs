@@ -132,7 +132,7 @@ fn slug_collision_across_folders_and_aliases() {
         "---\nid: 01ARZ3NDEKTSV4RRFFQ69G5FB1\ntype: person\nschema_version: 1\ntitle: Ada\ncreated: 2026-11-23T00:00:00Z\nupdated: 2026-11-23T00:00:00Z\ncreated_by: sylver\nstatus: active\naliases:\n  - samwise\n---\n\nA person.\n",
     )
     .unwrap();
-    let hit = run(dir.path(), &["new", "topic", "Samwise", "--json"]);
+    let hit = run(dir.path(), &["new", "place", "Samwise", "--json"]);
     assert_eq!(hit.status.code(), Some(2), "{}", stderr(&hit));
     assert_eq!(code(&hit), "SLUG_COLLISION");
 }
@@ -187,86 +187,79 @@ fn missing_template_and_unknown_type() {
 }
 
 #[test]
-fn journal_date_and_second_file() {
-    let dir = init_vault(true);
-    let first = run(
-        dir.path(),
-        &[
-            "new",
-            "journal",
-            "Standup",
-            "--date",
-            "2026-11-23",
-            "--json",
-        ],
-    );
-    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
-    assert_eq!(
-        json_value(&first)["data"]["path"],
-        "journal/2026/2026-11-23.md"
-    );
-    let text = fs::read_to_string(dir.path().join("journal/2026/2026-11-23.md")).unwrap();
-    assert!(text.contains("date: 2026-11-23\n"));
-    assert!(!text.contains("date: 2026-11-23T"));
-    assert!(!text.contains("[["));
-    let check = run(dir.path(), &["check", "--json"]);
-    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
-    let body = json_value(&check);
-    assert_eq!(body["ok"], true);
-    assert!(body["data"]["errors"].as_array().unwrap().is_empty());
-    let second = run(
-        dir.path(),
-        &[
-            "new",
-            "journal",
-            "Standup",
-            "--date",
-            "2026-11-23",
-            "--json",
-        ],
-    );
-    assert_eq!(second.status.code(), Some(0), "{}", stderr(&second));
-    assert_eq!(
-        json_value(&second)["data"]["path"],
-        "journal/2026/2026-11-23-standup.md"
-    );
+fn cut_types_are_unknown_and_write_nothing() {
+    for type_name in ["journal", "idea", "topic"] {
+        let dir = init_vault(true);
+        let output = run(dir.path(), &["new", type_name, "Today", "--json"]);
+        assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+        assert_eq!(code(&output), "UNKNOWN_TYPE");
+        assert!(
+            walk_md(dir.path()).is_empty(),
+            "{type_name} wrote {:?}",
+            walk_md(dir.path())
+        );
+    }
 }
 
 #[test]
-fn journal_without_date_uses_the_local_calendar_day() {
+fn date_flag_is_usage_and_writes_nothing() {
     let dir = init_vault(true);
-    let output = run(dir.path(), &["new", "journal", "Today", "--json"]);
+    let output = run(
+        dir.path(),
+        &["new", "person", "Ada", "--date", "2026-12-03", "--json"],
+    );
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    let err = stderr(&output);
+    assert!(
+        err.contains("unexpected argument") && err.contains("--date"),
+        "{err}"
+    );
+    assert!(!dir.path().join("people/ada.md").exists());
+}
+
+#[test]
+fn decision_date_is_a_field() {
+    let dir = init_vault(true);
+    let output = run(
+        dir.path(),
+        &[
+            "new",
+            "decision",
+            "Ship",
+            "--field",
+            "date=2026-12-03",
+            "--json",
+        ],
+    );
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    let path = json_value(&output)["data"]["path"]
-        .as_str()
-        .unwrap()
-        .to_string();
-    let text = fs::read_to_string(dir.path().join(&path)).unwrap();
-    let today = String::from_utf8(
-        std::process::Command::new("date")
-            .arg("+%F")
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    let today = today.trim().to_string();
-    assert!(text.contains(&format!("date: {today}\n")), "{text}");
-    let year = &today[..4];
-    assert!(path.starts_with(&format!("journal/{year}/{today}")));
-    let check = run(dir.path(), &["check", "--json"]);
-    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
-    let body = json_value(&check);
-    assert_eq!(body["ok"], true);
-    assert!(body["data"]["errors"].as_array().unwrap().is_empty());
+    let text = fs::read_to_string(dir.path().join("decisions/ship.md")).unwrap();
+    assert!(text.contains("date: 2026-12-03\n"), "{text}");
+}
+
+fn walk_md(root: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "md")
+                && path.file_name().is_some_and(|name| name != "README.md")
+            {
+                found.push(path.display().to_string());
+            }
+        }
+    }
+    found
 }
 
 #[test]
 fn every_builtin_type_checks_clean() {
     let dir = init_vault(true);
     let types = [
-        "person", "org", "place", "project", "idea", "decision", "topic", "source", "journal",
-        "note",
+        "person", "org", "place", "project", "decision", "source", "note",
     ];
     for type_name in types {
         let title = format!("Fresh {type_name}");
@@ -418,7 +411,6 @@ fn injected_clock_and_ulid_are_stable() {
         title: "Test Person",
         id: None,
         actor: Some("sylver"),
-        date: None,
         path: None,
         url: None,
         fields: &[],

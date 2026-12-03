@@ -118,7 +118,7 @@ fn nfc_slug_and_alias_match() {
     write(
         root,
         "topics/caf\u{00e9}.md",
-        &note("01ARZ3NDEKTSV4RRFFQ69G5FE4", "topic", "", ""),
+        &note("01ARZ3NDEKTSV4RRFFQ69G5FE4", "note", "", ""),
     );
     write(
         root,

@@ -9,7 +9,7 @@ created_by: sylver
 status: active
 ---
 
-See [[Café]] and [[01ARZ3NDEKTSV4RRFFQ69G5FE4#Missing]] and [[topics/café]].
+See [[Café]] and [[01ARZ3NDEKTSV4RRFFQ69G5FE4#Missing]] and [[notes/café]].
 
 `[[not-a-real-note]]`
 
