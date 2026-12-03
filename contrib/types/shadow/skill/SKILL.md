@@ -1,0 +1,47 @@
+---
+name: shadow
+description: Build or consult a shadow, a compiled procedure of how a person thinks, kept current from their sources.
+disable-model-invocation: true
+argument-hint: "install, create, refresh, or consult"
+---
+
+# Shadow
+
+PROFILE.md is the one mnemic note. It states how the person thinks. The index finds items by domain. The archive holds one summary per stored item. A domain file states how they think in one subject. sources.md holds cursors. LEDGER.md is the catalog. The archive grows without being loaded whole.
+
+The shadow lives in the vault at `shadows/<slug>/`. The slug is the name the person goes by, in lowercase, words joined by hyphens. A handle on a platform belongs on that source, not in the slug. `mnemic new shadow` writes `shadows/<slug>/PROFILE.md`. Sibling files are data. They are not notes.
+
+One mode per run. The modes are install, create, refresh, and consult. End every run with `mnemic check`. Stop if it does not exit 0. Then commit the vault.
+
+## Install
+
+Copy `contrib/types/shadow/shadow.toml` into `<vault>/types/shadow.toml` when missing. Leave the vault file when the bytes match. Never overwrite a file that differs. Report that path instead. Commit the copied file with the vault. `mnemic init` never copies from `contrib/`. The mnemic binary never reads that folder and has no command for this copy.
+
+## Create
+
+Ask for the name the shadow goes by, the person note it must link, and every source the user can reach, until all three are named. A source is any place a read can return their items, whether it needs a login or not. Credentials stay in the harness, never in the vault.
+
+Create the person note with `mnemic new person` when it does not exist. Then run `mnemic new shadow "<title>" --field person=people/<slug>`. That writes `shadows/<slug>/PROFILE.md` with the seven procedure headings. Write `sources.md` using [SOURCES-FORMAT.md](SOURCES-FORMAT.md). Fill the ledger, the archive, and the index through Refresh, using [FILTER.md](FILTER.md), [LEDGER-FORMAT.md](LEDGER-FORMAT.md), [ARCHIVE-FORMAT.md](ARCHIVE-FORMAT.md), and [INDEX-FORMAT.md](INDEX-FORMAT.md). Fill PROFILE.md and any domain procedure using [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
+
+Done when every reachable source has a cursor, every blocked source names the missing read, every stored item has index lines, and PROFILE.md contains every procedure section plus claims that cite ledger ids.
+
+## Refresh
+
+Read `sources.md`. For each source, fetch items newer than its cursor. Run [FILTER.md](FILTER.md) before a ledger row is written. Record fetched, kept, and skipped counts for the run. Append the ledger, the archive, and the index for kept items. A first backfill window is a gap line under the ledger table. Fold kept items into PROFILE.md and into the domain procedures they touch, using [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
+
+A read returns items from that source, paged until the stored id. Which read depends on the source. The same pattern covers a public feed and a source that needs a login. A summary search never supplies a row. A row is written when the read returned an id, a time, a URL, and the text, and the filter kept the item. With the row, write the archive summary and the index lines. No full raw fetch is committed to Git. Credentials stay in the harness, never in the vault. A missing read blocks that source. The cursor advances only over items stored. Record a gap for a page that did not come back.
+
+Done when every source has either a cursor moved to the newest stored id or a recorded gap, every new item has index lines, and every claim in PROFILE.md cites an id that exists in LEDGER.md.
+
+## Consult
+
+Answer in this order.
+
+1. Read PROFILE.md. Read `domains/<d>.md` when the question sits in one domain.
+2. Run `rg` over `index/*.md` for the question's keywords. Each hit is an id.
+3. Open only `archive/<id>.md` for those ids. When the index misses, search the text under `archive/` and open the files that match.
+4. Each claim carries a ledger id and its URL. Anything past the archive is marked as extrapolation.
+
+Leave the rest of the ledger and the archive on disk.
+
+Done when every claim in the answer carries a ledger id or is marked as extrapolation.
