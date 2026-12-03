@@ -177,7 +177,7 @@ A new name adds a custom type. The same name replaces the built-in declaration w
 
 `check` validates custom fields the same way it validates built-in fields. A required field that is absent is `MISSING_FIELD`. A link on a field with `target` that does not resolve is `BROKEN_LINK`. `check` does not validate `state` values, the `date` kind, or that a resolved link target has the named type. Unknown keys are kept.
 
-A skill ships types in `assets/types/`. Read those files from the skill's own `assets/types/` first. When the skill is installed as a single file, read them from the release tag `v<metadata.mnemic-version>`. Copy a file into `<vault>/types/` when it is missing. When the bytes already match, leave the file alone. Never overwrite a file whose bytes differ. The reference types live at [plugins/mnemic/skills/shadow/](../plugins/mnemic/skills/shadow/).
+Optional managed types ship later under `contrib/types/<name>/`. They are never installed by default. The binary never reads or copies them. A user opts in by copying files into `<vault>/types/` by hand or through a skill. None ship yet.
 
 ## Frontmatter edits
 
