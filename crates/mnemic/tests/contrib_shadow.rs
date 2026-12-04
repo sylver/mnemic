@@ -263,6 +263,27 @@ fn completeness_gate_skill_text_refuses_a_cut_read() {
     for case in ["b1", "b2", "b3", "b4", "b5"] {
         assert!(tree.contains(&format!("{case}.")), "missing case {case}");
     }
+    assert!(
+        !tree.contains("the signs are:"),
+        "the sign list must not be closed"
+    );
+    assert!(
+        tree.contains("these signs include, at least"),
+        "the sign list must be open"
+    );
+    assert!(tree.contains("when in doubt, re-read"));
+    assert!(tree.contains("an unneeded re-read costs one call, and a stored cut is lost data"));
+    assert!(tree.contains("the way the platform counts"));
+    assert!(tree.contains("leading @mentions and trailing links"));
+    assert!(tree.contains("do not count toward the 280"));
+    assert!(tree.contains("note_tweet.text` omits"));
+    assert!(tree.contains("leading @mentions. keep them"));
+    assert!(tree.contains("no full-text field"));
+    assert!(tree.contains("opens its url"));
+    assert!(
+        tree.contains("never assumed whole"),
+        "a source with no full-text field is a gap until the text is proved whole"
+    );
 }
 
 #[test]
