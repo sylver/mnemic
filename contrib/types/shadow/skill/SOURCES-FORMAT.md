@@ -23,7 +23,7 @@ The heading name identifies this source inside the shadow. It can be the handle 
 
 ## Fetch
 
-Read commands only. The command returns items. Page until the stored cursor, then stop. Pick the read the harness has for that kind.
+Read commands only. The command returns items. Page until the stored cursor, then stop. Pick the read the harness has for that kind. On every item, request that source's full-text field, then apply the signs of a cut in the completeness gate in [FILTER.md](FILTER.md). For X the field is `note_tweet.text`. For a quote, request the author's own full text, not the quoted post. A fixed character cap is not the only test.
 
 Examples of the same pattern: a posts read for a short-message platform; videos newer than `cursor` and their transcripts for a video platform; feed entries newer than `cursor` and their bodies for a newsletter. Another kind uses whatever read returns that platform's items. A public source and a source that needs a login use the same rule. The login stays in the harness.
 

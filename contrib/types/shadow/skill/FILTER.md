@@ -1,8 +1,29 @@
 # Filter
 
-The filter runs before a ledger row is written. It lives in this skill, not in the vault. Each run records fetched, kept, and skipped counts. No full raw fetch is committed to Git. Credentials stay in the harness, never in the vault.
+The completeness gate runs before F0-F6 and before any archive, index, or ledger write. The filter then runs before a ledger row is written. It lives in this skill, not in the vault. No full raw fetch is committed to Git. Credentials stay in the harness, never in the vault.
 
 A source is a source, whether it needs a login or not.
+
+## Completeness gate
+
+The completeness gate runs on every item, on every source, on every Create and every Refresh. The agent proves the text is whole by requesting that source's full-text field. For X the field is `note_tweet.text`. For a quote it is the author's own full text, not the quoted post.
+
+Any sign of a cut counts as cut. The signs are:
+
+- the text ends with an ellipsis or with trailing t.co links
+- its length is at or near a platform limit
+- the display range is shorter than the text
+- a full-text field is present but unused
+
+A fixed character cap is not the only test. The 320-character cap that stored quotes of 322-337 characters is the failure this gate replaces. A cap may be one sign. It must not be the only sign.
+
+A cut item is re-read in full by id. When the re-read is whole, the item goes to the filter. When the re-read cannot be completed, write a gap line in [LEDGER-FORMAT.md](LEDGER-FORMAT.md). Never filter, archive, or cite a cut read.
+
+B1. A quote of about 330 characters that was read as about 280 characters plus two links is cut. Re-read it by id. Store it only when the re-read is complete. Do not archive or cite the cut text.
+B2. A re-read that cannot be completed is a gap, not a ledger row. The next Refresh retries that gap first.
+B3. A short post with no sign of a cut passes through untouched to the filter.
+B4. A full-text field present on the payload but unused is a cut. Re-read or use the full-text field. Do not store the short text.
+B5. A fixed character cap is not the only test.
 
 ## F0
 
@@ -30,4 +51,4 @@ A thread of their self-replies is one item. Use the root id and list every part.
 
 ## F6
 
-Long form is kept whole and verbatim. A truncated read is a gap.
+Long form that the completeness gate proved whole is kept whole and verbatim. A truncated read never reaches F6. The gate already refused it.

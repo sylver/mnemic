@@ -22,12 +22,13 @@ A summary, a search answer, or a row missing an id, a time, a URL, or text is no
 
 ## Gap
 
-When a page does not come back, add a line under the table, not a row. A first backfill window is recorded as a gap line. Gap lines sit under the table.
+When a page does not come back, add a line under the table, not a row. A first backfill window is recorded as a gap line. A cut read that cannot be completed is also a gap line, and it names the item id so a later Refresh can retry it by id. Gap lines sit under the table. Consult must not cite a cut gap as if it were a stored item.
 
 ```markdown
 Gap on <source name> at <ISO-8601>: <what failed>. Cursor left at <id or none>.
+Cut gap on <source name> id <platform id> at <ISO-8601>: re-read was not whole.
 ```
 
-The cursor in `sources.md` moves to the newest id that has a row. Items older than a gap stay unstored until a later refresh fetches them.
+The cursor in `sources.md` moves to the newest id that has a row. Items older than a gap stay unstored until a later refresh fetches them. Every Refresh retries open gaps first, by id when the line names one, until they resolve.
 
 Done when every archive file has one row and every row points at a file that exists.
