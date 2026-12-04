@@ -218,6 +218,111 @@ fn b3_and_b5_skill_text_states_the_method_and_the_copy_rule() {
 }
 
 #[test]
+fn completeness_gate_skill_text_refuses_a_cut_read() {
+    let tree = skill_text().to_ascii_lowercase();
+    assert!(tree.contains("completeness gate"), "the gate must be named");
+    assert!(
+        tree.contains("before f0"),
+        "the gate runs before the filter"
+    );
+    assert!(
+        tree.contains("before any archive"),
+        "a cut read never reaches an archive write"
+    );
+    assert!(tree.contains("note_tweet.text"));
+    assert!(tree.contains("author's own full text"));
+    assert!(tree.contains("not the quoted post"));
+    for sign in [
+        "ellipsis",
+        "trailing t.co",
+        "platform limit",
+        "display range is shorter",
+        "present but unused",
+    ] {
+        assert!(tree.contains(sign), "missing sign: {sign}");
+    }
+    assert!(tree.contains("a fixed character cap is not the only test"));
+    assert!(
+        tree.contains("320"),
+        "the 320-character cap is the example of a cap that is not enough"
+    );
+    assert!(tree.contains("re-read"));
+    assert!(tree.contains("by id"));
+    assert!(tree.contains("never filter, archive, or cite a cut read"));
+    assert!(tree.contains("retries open gaps first"));
+    for count in [
+        "fetched",
+        "kept",
+        "skipped",
+        "cut",
+        "recovered",
+        "still-open",
+    ] {
+        assert!(tree.contains(count), "missing count: {count}");
+    }
+    for case in ["b1", "b2", "b3", "b4", "b5"] {
+        assert!(tree.contains(&format!("{case}.")), "missing case {case}");
+    }
+    assert!(
+        !tree.contains("the signs are:"),
+        "the sign list must not be closed"
+    );
+    assert!(
+        tree.contains("these signs include, at least"),
+        "the sign list must be open"
+    );
+    assert!(tree.contains("when in doubt, re-read"));
+    assert!(tree.contains("an unneeded re-read costs one call, and a stored cut is lost data"));
+    assert!(tree.contains("the way the platform counts"));
+    assert!(tree.contains("leading @mentions and trailing links"));
+    assert!(tree.contains("do not count toward the 280"));
+    assert!(tree.contains("note_tweet.text` omits"));
+    assert!(tree.contains("leading @mentions. keep them"));
+    assert!(tree.contains("no full-text field"));
+    assert!(tree.contains("opens its url"));
+    assert!(
+        tree.contains("never assumed whole"),
+        "a source with no full-text field is a gap until the text is proved whole"
+    );
+}
+
+#[test]
+fn completeness_gate_fixture_pins_the_cut_quote() {
+    let path = contrib().join("fixtures/completeness-gate.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|_| format!("missing {}", path.display()));
+    let lower = text.to_ascii_lowercase();
+    assert!(lower.contains("status: cut"));
+    assert!(lower.contains("recovered: whole"));
+    let cut = section(&text, "Cut read");
+    let whole = section(&text, "Whole text");
+    assert_eq!(cut.chars().count(), 280, "cut read is 280 characters");
+    assert_eq!(whole.chars().count(), 330, "whole quote is 330 characters");
+    assert!(
+        whole.starts_with(&cut),
+        "the cut read is a prefix of the recovered quote"
+    );
+    assert!(text.contains("https://t.co/aaa111bbbb"));
+    assert!(text.contains("https://t.co/ccc222dddd"));
+    let with_links = format!("{cut} https://t.co/aaa111bbbb https://t.co/ccc222dddd");
+    let total = with_links.chars().count();
+    assert!(
+        (322..=337).contains(&total),
+        "cut text plus two links is {total}, want 322-337"
+    );
+    assert!(lower.contains("display range"));
+    assert!(lower.contains("full-text field"));
+    assert!(!lower.contains("320-character cap is the only test"));
+}
+
+fn section(text: &str, heading: &str) -> String {
+    let marker = format!("## {heading}\n");
+    let start = text.find(&marker).unwrap_or(0).saturating_add(marker.len());
+    let rest = text.get(start..).unwrap_or("");
+    let body = rest.split("\n## ").next().unwrap_or("").trim();
+    body.to_string()
+}
+
+#[test]
 fn b4_init_does_not_copy_shadow_and_new_is_unknown_type() {
     let dir = init_vault();
     assert!(!dir.path().join("types/shadow.toml").exists());
