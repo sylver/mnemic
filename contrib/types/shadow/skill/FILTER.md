@@ -6,14 +6,18 @@ A source is a source, whether it needs a login or not.
 
 ## Completeness gate
 
-The completeness gate runs on every item, on every source, on every Create and every Refresh. The agent proves the text is whole by requesting that source's full-text field. For X the field is `note_tweet.text`. For a quote it is the author's own full text, not the quoted post.
+The completeness gate runs on every item, on every source, on every Create and every Refresh. The agent proves the text is whole by requesting that source's full-text field. For X the field is `note_tweet.text`. For a quote it is the author's own full text, not the quoted post. A source with no full-text field is never assumed whole. The agent re-reads the item by id or opens its URL. If that still cannot prove the text is whole, the item is a gap.
 
-Any sign of a cut counts as cut. The signs are:
+Any sign of a cut counts as cut. These signs include, at least:
 
 - the text ends with an ellipsis or with trailing t.co links
 - its length is at or near a platform limit
+- length is measured the way the platform counts it. On X, leading @mentions and trailing links do not count toward the 280 limit
 - the display range is shorter than the text
 - a full-text field is present but unused
+- a full-text field can drop parts of the text. On X, `note_tweet.text` omits the reply's leading @mentions. Keep them
+
+When in doubt, re-read by id. An unneeded re-read costs one call, and a stored cut is lost data.
 
 A fixed character cap is not the only test. The 320-character cap that stored quotes of 322-337 characters is the failure this gate replaces. A cap may be one sign. It must not be the only sign.
 
