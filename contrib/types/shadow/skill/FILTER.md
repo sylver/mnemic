@@ -1,6 +1,6 @@
 # Filter
 
-The completeness gate runs before F0-F6 and before any archive, index, or ledger write. The filter then runs before a ledger row is written. It lives in this skill, not in the vault. No full raw fetch is committed to Git. Credentials stay in the harness, never in the vault.
+The completeness gate runs before F0-F6 and before any archive, index, or ledger write. The filter then runs before a ledger row is written. It lives in this skill, not in the vault. No full raw fetch is committed to Git. Credentials stay in your harness, never in the vault.
 
 A source is a source, whether it needs a login or not.
 
@@ -16,6 +16,7 @@ Any sign of a cut counts as cut. These signs include, at least:
 - the display range is shorter than the text
 - a full-text field is present but unused
 - a full-text field can drop parts of the text. On X, `note_tweet.text` omits the reply's leading @mentions. Keep them
+- a collapsed body, a "read more" control, or a teaser is a cut. Open the post page. Store only a whole read
 
 When in doubt, re-read by id. An unneeded re-read costs one call, and a stored cut is lost data.
 

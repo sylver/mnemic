@@ -197,7 +197,7 @@ fn b3_and_b5_skill_text_states_the_method_and_the_copy_rule() {
     assert!(lower_skill.contains("mnemic check"));
     assert!(!lower_skill.contains("council"));
     assert!(!lower_skill.contains("persona"));
-    assert!(lower_skill.contains("credentials stay in the harness"));
+    assert!(lower_skill.contains("credentials stay in your harness"));
     assert!(lower_skill.contains("never in the vault"));
     for rule in ["F0", "F1", "F2", "F3", "F4", "F5", "F6"] {
         assert!(filter.contains(rule), "{rule}");
@@ -320,6 +320,165 @@ fn section(text: &str, heading: &str) -> String {
     let rest = text.get(start..).unwrap_or("");
     let body = rest.split("\n## ").next().unwrap_or("").trim();
     body.to_string()
+}
+
+#[test]
+fn signed_in_read_of_a_member_only_source_is_specified() {
+    let path = contrib().join("skill/SOURCES-FORMAT.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|_| format!("missing {}", path.display()));
+    let lower = text.to_ascii_lowercase();
+    assert!(
+        lower.contains("signed-in read of a member-only source (example: patreon)"),
+        "patreon is an example of a signed-in read, not the primary source"
+    );
+    assert!(
+        lower.contains("for x the field is `note_tweet.text`"),
+        "x stays the primary full-text example"
+    );
+    for phrase in [
+        "signs in once",
+        "themselves",
+        "their harness's reader",
+        "typically a browser session",
+        "second factor",
+        "keeps the session",
+        "never handles the sign-in",
+        "newest first",
+        "until the cursor",
+        "open each post",
+        "full body verbatim",
+        "post url",
+        "post id",
+        "list preview is never the full text",
+        "kind: patreon",
+        "creator page",
+    ] {
+        assert!(
+            lower.contains(phrase),
+            "missing signed-in read phrase: {phrase}"
+        );
+    }
+}
+
+#[test]
+fn member_only_blocked_reasons_and_cases_are_pinned() {
+    let tree = skill_text().to_ascii_lowercase();
+    for reason in ["auth", "paywall", "revoked"] {
+        assert!(tree.contains(reason), "missing blocked reason: {reason}");
+    }
+    assert!(
+        tree.contains("blocked gap on "),
+        "post-level block is a Blocked gap line"
+    );
+    assert!(tree.contains("blocked: auth"));
+    assert!(tree.contains("status: blocked"));
+    assert!(
+        tree.contains("read more"),
+        "a read-more preview is a cut (member-only B2)"
+    );
+    assert!(
+        tree.contains("open the post page"),
+        "a cut preview is re-read from the post page"
+    );
+    assert!(tree.contains("store only a whole read"));
+    assert!(
+        tree.contains("no ledger row"),
+        "a paywall post writes no ledger row (member-only B3)"
+    );
+    assert!(
+        tree.contains("leave the cursor unchanged"),
+        "an auth block does not move the cursor (member-only B4)"
+    );
+    assert!(tree.contains("never ask for or store a password"));
+    assert!(tree.contains("never cited") || tree.contains("do not cite"));
+    assert!(
+        tree.contains("retried first")
+            || tree.contains("retries it first")
+            || tree.contains("retries open gaps first"),
+        "a blocked gap is retried first on the next refresh"
+    );
+}
+
+#[test]
+fn stored_urls_drop_the_query_string_and_the_fragment() {
+    let tree = skill_text().to_ascii_lowercase();
+    assert!(tree.contains("query string"));
+    assert!(tree.contains("fragment"));
+    assert!(
+        tree.contains("every stored url"),
+        "the strip rule covers every stored url"
+    );
+}
+
+#[test]
+fn member_only_text_stays_in_a_private_vault() {
+    let tree = skill_text().to_ascii_lowercase();
+    assert!(tree.contains("private vault"));
+    assert!(tree.contains("confirm the remote is private before committing"));
+    assert!(tree.contains("commit nothing"));
+    assert!(tree.contains("public"));
+}
+
+#[test]
+fn member_only_fixture_pins_cut_recovery_paywall_and_a_stripped_url() {
+    let path = contrib().join("fixtures/member-only-signed-in-read.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|_| format!("missing {}", path.display()));
+    let lower = text.to_ascii_lowercase();
+    assert!(lower.contains("status: cut"));
+    assert!(lower.contains("recovered: whole"));
+    assert!(lower.contains("read more"));
+    let preview = section(&text, "Preview");
+    let whole = section(&text, "Whole text");
+    assert!(
+        whole.starts_with(&preview),
+        "the preview is a prefix of the recovered post"
+    );
+    assert!(whole.len() > preview.len());
+    assert!(lower.contains("blocked gap on "));
+    assert!(lower.contains("paywall"));
+    assert!(text.contains("?token="));
+    assert!(lower.contains("stored url"));
+    let stored = text
+        .lines()
+        .find(|line| line.to_ascii_lowercase().starts_with("stored url:"))
+        .unwrap_or("");
+    assert!(
+        !stored.contains('?'),
+        "stored url keeps a query string: {stored}"
+    );
+    assert!(
+        !stored.contains('#'),
+        "stored url keeps a fragment: {stored}"
+    );
+    assert!(!lower.contains("patreon.com"));
+}
+
+#[test]
+fn skill_names_no_harness_product() {
+    let root = contrib().join("skill");
+    let banned = [
+        "grok",
+        "grokbot",
+        "the box",
+        "my computer",
+        "claude code",
+        "codex",
+    ];
+    let mut files = fs::read_dir(&root)
+        .unwrap_or_else(|_| panic!("missing {}", root.display()))
+        .map(|entry| entry.expect("skill entry").path())
+        .filter(|path| path.is_file())
+        .collect::<Vec<_>>();
+    files.sort();
+    assert!(!files.is_empty());
+    for path in files {
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|_| format!("missing {}", path.display()))
+            .to_ascii_lowercase();
+        for word in banned {
+            assert!(!text.contains(word), "{} contains {word}", path.display());
+        }
+    }
 }
 
 #[test]
