@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.1.3](https://github.com/sylver/mnemic/compare/v0.1.2...v0.1.3) (2026-12-05)
+
+
+### Features
+
+* **contrib:** Add the optional shadow type ([#53](https://github.com/sylver/mnemic/issues/53)) ([661bdb1](https://github.com/sylver/mnemic/commit/661bdb167b7c9b454c6b30f460fafaa8d521ca66))
+* **contrib:** Read member-only shadow sources while signed in ([#55](https://github.com/sylver/mnemic/issues/55)) ([7e21ccb](https://github.com/sylver/mnemic/commit/7e21ccbe0d29318ffadeb08d64e0f8abed47c24d))
+* **types:** Add the entry pack key ([#50](https://github.com/sylver/mnemic/issues/50)) ([7b4fa21](https://github.com/sylver/mnemic/commit/7b4fa210bdd50ff8f2c344e20586c6844b1f5213))
+* **types:** Cut idea, topic and journal from the default types ([#52](https://github.com/sylver/mnemic/issues/52)) ([13661a5](https://github.com/sylver/mnemic/commit/13661a5cab57813d2a95282928a88dd1765d00be))
+* **types:** One file per custom type ([#49](https://github.com/sylver/mnemic/issues/49)) ([5e8633b](https://github.com/sylver/mnemic/commit/5e8633b616ffcbc26f89674197b0a8b47496c1aa))
+
+
+### Bug Fixes
+
+* **contrib:** File shadow items only under domains they belong to ([#56](https://github.com/sylver/mnemic/issues/56)) ([b51f4f9](https://github.com/sylver/mnemic/commit/b51f4f9079ef0ddf40ef84c3b2f9404516a59e24))
+* **contrib:** Gate shadow reads on complete text ([#54](https://github.com/sylver/mnemic/issues/54)) ([aa7b167](https://github.com/sylver/mnemic/commit/aa7b16786531abbdc2d0807d7bfd80e6fffd0fc8))
+
+
+### Refactoring
+
+* **plugin:** Remove the shipped shadow skill ([#46](https://github.com/sylver/mnemic/issues/46)) ([a3a90b3](https://github.com/sylver/mnemic/commit/a3a90b35e680505acbdb05858108a9017e1e65e8))
+
+
+### Documentation
+
+* Pr titles are conventional commits ([#51](https://github.com/sylver/mnemic/issues/51)) ([b8424a1](https://github.com/sylver/mnemic/commit/b8424a1cd876cca8bf3edf4d621c343d2a08d57a))
+
+
+### Chores
+
+* **deps:** Bump yanked pin-project-lite ([#47](https://github.com/sylver/mnemic/issues/47)) ([2022c41](https://github.com/sylver/mnemic/commit/2022c418a718a4574139355bb35a840d67bf3353))
+
 ## [0.1.2](https://github.com/sylver/mnemic/compare/v0.1.1...v0.1.2) (2026-11-29)
 
 
