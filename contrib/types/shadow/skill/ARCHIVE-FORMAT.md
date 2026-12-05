@@ -18,7 +18,7 @@ One file per ledger row: `archive/<id>.md`. Sanitize the id for a filename. The 
 <verbatim text>
 ```
 
-The body is the post, the transcript, or the article. Write the text the read returned. The summary and the domains come from this item alone. List every matching subject domain. When none match, the list is `unfiled` only. See [INDEX-FORMAT.md](INDEX-FORMAT.md). A short post uses its own text as the summary.
+The body is the post, the transcript, or the article. Write the text the read returned. The summary is from this item. Domains follow [INDEX-FORMAT.md](INDEX-FORMAT.md). A short post uses its own text as the summary.
 
 `kind` is `thread` when the item is their self-replies kept as one file. `parts` lists the root id and every part. `context` holds a quoted post or a parent that is not itself a stored item. Omit `context` and `parts` when they do not apply.
 
