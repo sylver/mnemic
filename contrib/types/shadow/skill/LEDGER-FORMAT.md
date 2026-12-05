@@ -1,6 +1,6 @@
 # LEDGER.md
 
-One row per stored item. Append. A row already present for the same source and id stays as it is. The filter in [FILTER.md](FILTER.md) runs before a row is written.
+One row per stored item. Append. A row already present for the same source and id is never duplicated. When a refresh or re-index re-files that item, replace its `domains` cell in place as [INDEX-FORMAT.md](INDEX-FORMAT.md) states. The filter in [FILTER.md](FILTER.md) runs before a row is written.
 
 ```markdown
 # Ledger
@@ -13,7 +13,7 @@ One row per stored item. Append. A row already present for the same source and i
 - **id** is the platform id: post id, video id, or feed guid.
 - **source** matches the name in `sources.md`.
 - **url** is the canonical URL. Strip the query string and the fragment from every stored URL.
-- **domains** matches the domains on the archive file. Retrieval uses [INDEX-FORMAT.md](INDEX-FORMAT.md), so the summary stays out of this table.
+- **domains** matches the domains on the archive file, space-separated. Filing, including a re-file, follows [INDEX-FORMAT.md](INDEX-FORMAT.md). Retrieval uses that index, so the summary stays out of this table.
 - **hash** is a hash of the stored text, so a later fetch can show the body changed.
 - **archive** is the path of that item's file, relative to the shadow directory.
 

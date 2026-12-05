@@ -482,6 +482,154 @@ fn skill_names_no_harness_product() {
 }
 
 #[test]
+fn domain_index_quality_skill_text_files_unmatched_and_keeps_every_domain() {
+    let tree = skill_text().to_ascii_lowercase();
+    assert!(
+        tree.contains("index/unfiled.md"),
+        "a no-match item goes only to index/unfiled.md"
+    );
+    assert!(
+        tree.contains("unfiled` is a reserved index bucket"),
+        "unfiled is a reserved bucket, not a subject"
+    );
+    assert!(
+        tree.contains("never a leftover"),
+        "a subject domain is never a catch-all"
+    );
+    assert!(
+        tree.contains("from this item's text alone"),
+        "domains are decided from this item's text alone"
+    );
+    assert!(
+        tree.contains("not a keyword net"),
+        "a domain name is not a keyword net"
+    );
+    assert!(
+        tree.contains("only might fit"),
+        "an item that only might fit goes to unfiled"
+    );
+    assert!(
+        tree.contains("do not write `domains/unfiled.md`"),
+        "unfiled gets no domain procedure file"
+    );
+    assert!(
+        tree.contains("do not reduce several matches to one"),
+        "several matches stay several"
+    );
+    assert!(
+        tree.contains("exactly one subject domain is filed only under that domain"),
+        "one subject domain stays one file"
+    );
+    assert!(
+        tree.contains("remove the id from every `index/*.md` it no longer belongs to"),
+        "a re-file removes the id from indexes it leaves, including unfiled"
+    );
+    assert!(
+        tree.contains("one line in each"),
+        "each matching domain gets the same id"
+    );
+    for case in ["b1.", "b2.", "b3."] {
+        assert!(tree.contains(case), "missing case {case}");
+    }
+    assert!(
+        tree.contains("about no subject domain"),
+        "b1 names an item about no subject domain"
+    );
+    let mut keyword_net_files = 0;
+    let skill_root = contrib().join("skill");
+    for entry in fs::read_dir(&skill_root).expect("skill dir") {
+        let path = entry.expect("skill entry").path();
+        if !path.is_file() {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|_| format!("missing {}", path.display()))
+            .to_ascii_lowercase();
+        if text.contains("not a keyword net") {
+            keyword_net_files += 1;
+        }
+    }
+    assert_eq!(
+        keyword_net_files, 1,
+        "the ordered predicate lives in exactly one skill file"
+    );
+    assert!(
+        tree.contains("both names on the archive"),
+        "b2 keeps both domain names"
+    );
+    assert!(
+        tree.contains("not also in `unfiled`"),
+        "b3 stays out of the reserved bucket"
+    );
+}
+
+#[test]
+fn domain_index_fixture_pins_unfiled_multi_and_single() {
+    let root = contrib().join("fixtures/domain-index");
+    let indexes = index_ids(&root);
+    assert_eq!(
+        indexes.get("ex-nomatch").map(Vec::as_slice),
+        Some(["unfiled".to_string()].as_slice()),
+        "a no-match item is only in index/unfiled.md"
+    );
+    let mut multi = indexes.get("ex-multi").cloned().unwrap_or_default();
+    multi.sort();
+    assert_eq!(
+        multi,
+        ["bitcoin".to_string(), "macro".to_string()],
+        "both subject indexes keep the id"
+    );
+    assert_eq!(
+        indexes.get("ex-single").map(Vec::as_slice),
+        Some(["weather".to_string()].as_slice()),
+        "a single-domain item stays out of unfiled"
+    );
+    assert_eq!(archive_domains(&root, "ex-nomatch"), "unfiled");
+    assert_eq!(archive_domains(&root, "ex-multi"), "bitcoin, macro");
+    assert_eq!(archive_domains(&root, "ex-single"), "weather");
+    let ledger = fs::read_to_string(root.join("LEDGER.md")).expect("ledger");
+    assert!(ledger.contains("| ex-nomatch | example | https://example.com/shadow/ex-nomatch | 2026-01-02T00:00:00Z | 2026-01-02T00:00:00Z | unfiled |"));
+    assert!(ledger.contains("| ex-multi | example | https://example.com/shadow/ex-multi | 2026-01-03T00:00:00Z | 2026-01-03T00:00:00Z | bitcoin macro |"));
+    assert!(ledger.contains("| ex-single | example | https://example.com/shadow/ex-single | 2026-01-04T00:00:00Z | 2026-01-04T00:00:00Z | weather |"));
+}
+
+fn index_ids(root: &Path) -> std::collections::BTreeMap<String, Vec<String>> {
+    let mut found = std::collections::BTreeMap::<String, Vec<String>>::new();
+    let index = root.join("index");
+    let entries = fs::read_dir(&index).unwrap_or_else(|_| panic!("missing {}", index.display()));
+    for entry in entries {
+        let entry = entry.expect("index entry");
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        let domain = name.trim_end_matches(".md").to_string();
+        let text = fs::read_to_string(entry.path()).expect("index file");
+        for line in text.lines() {
+            let Some(start) = line.find('`') else {
+                continue;
+            };
+            let rest = &line[start + 1..];
+            let Some(end) = rest.find('`') else {
+                continue;
+            };
+            found
+                .entry(rest[..end].to_string())
+                .or_default()
+                .push(domain.clone());
+        }
+    }
+    found
+}
+
+fn archive_domains(root: &Path, id: &str) -> String {
+    let text = fs::read_to_string(root.join(format!("archive/{id}.md")))
+        .unwrap_or_else(|_| format!("missing archive {id}"));
+    text.lines()
+        .find_map(|line| line.strip_prefix("- domains: "))
+        .unwrap_or("")
+        .to_string()
+}
+
+#[test]
 fn b4_init_does_not_copy_shadow_and_new_is_unknown_type() {
     let dir = init_vault();
     assert!(!dir.path().join("types/shadow.toml").exists());
