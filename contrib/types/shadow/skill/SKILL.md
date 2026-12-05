@@ -11,7 +11,7 @@ PROFILE.md is the one mnemic note. It states how the person thinks. The index fi
 
 The shadow lives in the vault at `shadows/<slug>/`. The slug is the name the person goes by, in lowercase, words joined by hyphens. A handle on a platform belongs on that source, not in the slug. `mnemic new shadow` writes `shadows/<slug>/PROFILE.md`. Sibling files are data. They are not notes.
 
-One mode per run. The modes are install, create, refresh, and consult. End every run with `mnemic check`. Stop if it does not exit 0. Then commit the vault.
+One mode per run. The modes are install, create, refresh, and consult. End every run with `mnemic check`. Stop if it does not exit 0. Member-only text stays in a private vault only. Confirm the remote is private before committing. If the remote is public, stop and commit nothing. Then commit the vault.
 
 ## Install
 
@@ -19,7 +19,7 @@ Copy `contrib/types/shadow/shadow.toml` into `<vault>/types/shadow.toml` when mi
 
 ## Create
 
-Ask for the name the shadow goes by, the person note it must link, and every source the user can reach, until all three are named. A source is any place a read can return their items, whether it needs a login or not. Credentials stay in the harness, never in the vault.
+Ask for the name the shadow goes by, the person note it must link, and every source the user can reach, until all three are named. A source is any place a read can return their items, whether it needs a login or not. Credentials stay in your harness, never in the vault.
 
 Create the person note with `mnemic new person` when it does not exist. Then run `mnemic new shadow "<title>" --field person=people/<slug>`. That writes `shadows/<slug>/PROFILE.md` with the seven procedure headings. Write `sources.md` using [SOURCES-FORMAT.md](SOURCES-FORMAT.md). Fill the ledger, the archive, and the index through Refresh, which applies the completeness gate in [FILTER.md](FILTER.md) before the filter. Use [LEDGER-FORMAT.md](LEDGER-FORMAT.md), [ARCHIVE-FORMAT.md](ARCHIVE-FORMAT.md), and [INDEX-FORMAT.md](INDEX-FORMAT.md). Fill PROFILE.md and any domain procedure using [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
 
@@ -29,7 +29,7 @@ Done when every reachable source has a cursor, every blocked source names the mi
 
 Read `sources.md`. Every Refresh retries open gaps first, every run, until they resolve. A gap resolves when a complete re-read is stored whole, or it stays open. New items come after open gaps. For each source, fetch items newer than its cursor. Run the completeness gate in [FILTER.md](FILTER.md), then the filter, before a ledger row is written. Record fetched, kept, skipped, cut, recovered, and still-open counts for the run. Append the ledger, the archive, and the index for kept items. A first backfill window is a gap line under the ledger table. Fold kept items into PROFILE.md and into the domain procedures they touch, using [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
 
-A read returns items from that source, paged until the stored id. Which read depends on the source. The same pattern covers a public feed and a source that needs a login. A summary search never supplies a row. A row is written when the read returned an id, a time, a URL, and text the completeness gate proved whole, and the filter kept the item. With the row, write the archive summary and the index lines. No full raw fetch is committed to Git. Credentials stay in the harness, never in the vault. A missing read blocks that source. The cursor advances only over items stored. Record a gap for a page that did not come back.
+A read returns items from that source, paged until the stored id. Which read depends on the source. The same pattern covers a public feed and a source that needs a login. A member-only source uses the signed-in read in [SOURCES-FORMAT.md](SOURCES-FORMAT.md). A summary search never supplies a row. A row is written when the read returned an id, a time, a URL, and text the completeness gate proved whole, and the filter kept the item. With the row, write the archive summary and the index lines. No full raw fetch is committed to Git. Credentials stay in your harness, never in the vault. A missing read blocks that source. The cursor advances only over items stored. Record a gap for a page that did not come back. A blocked gap is retried first on the next Refresh, is never cited, and the cursor never moves over it.
 
 Done when every source has either a cursor moved to the newest stored id or a recorded gap, every new item has index lines, and every claim in PROFILE.md cites an id that exists in LEDGER.md.
 

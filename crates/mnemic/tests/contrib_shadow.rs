@@ -454,7 +454,6 @@ fn member_only_fixture_pins_cut_recovery_paywall_and_a_stripped_url() {
 }
 
 #[test]
-#[test]
 fn skill_names_no_harness_product() {
     let root = contrib().join("skill");
     let banned = [

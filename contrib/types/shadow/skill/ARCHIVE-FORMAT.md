@@ -1,13 +1,13 @@
 # Archive
 
-One file per ledger row: `archive/<id>.md`. Sanitize the id for a filename. The ledger stores that path. These files are sibling data. They have no note frontmatter.
+One file per ledger row: `archive/<id>.md`. Sanitize the id for a filename. The ledger stores that path. These files are sibling data. They have no note frontmatter. X files keep `archive/<id>.md`. Prefix the source kind only when ids from different sources could collide, as in `archive/patreon-<id>.md`.
 
 ```markdown
 # <title or first line>
 
 - id: <platform id>
 - source: <source name>
-- url: <canonical url>
+- url: <canonical url, with the query string and the fragment removed>
 - published_at: <ISO-8601>
 - domains: <domain>, <domain>
 - kind: post | thread | long-form
