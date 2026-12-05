@@ -497,23 +497,61 @@ fn domain_index_quality_skill_text_files_unmatched_and_keeps_every_domain() {
         "a subject domain is never a catch-all"
     );
     assert!(
-        tree.contains("never assign one domain per item"),
-        "multi-domain filing is required"
+        tree.contains("from this item's text alone"),
+        "domains are decided from this item's text alone"
+    );
+    assert!(
+        tree.contains("not a keyword net"),
+        "a domain name is not a keyword net"
+    );
+    assert!(
+        tree.contains("only might fit"),
+        "an item that only might fit goes to unfiled"
+    );
+    assert!(
+        tree.contains("do not write `domains/unfiled.md`"),
+        "unfiled gets no domain procedure file"
+    );
+    assert!(
+        tree.contains("do not reduce several matches to one"),
+        "several matches stay several"
+    );
+    assert!(
+        tree.contains("exactly one subject domain is filed only under that domain"),
+        "one subject domain stays one file"
+    );
+    assert!(
+        tree.contains("remove the id from every `index/*.md` it no longer belongs to"),
+        "a re-file removes the id from indexes it leaves, including unfiled"
     );
     assert!(
         tree.contains("one line in each"),
         "each matching domain gets the same id"
     );
-    assert!(
-        tree.contains("moves the item out of `unfiled`"),
-        "a later refresh leaves unfiled once a subject domain fits"
-    );
     for case in ["b1.", "b2.", "b3."] {
         assert!(tree.contains(case), "missing case {case}");
     }
     assert!(
-        tree.contains("no subject-domain keyword"),
-        "b1 names the no-match case"
+        tree.contains("about no subject domain"),
+        "b1 names an item about no subject domain"
+    );
+    let mut keyword_net_files = 0;
+    let skill_root = contrib().join("skill");
+    for entry in fs::read_dir(&skill_root).expect("skill dir") {
+        let path = entry.expect("skill entry").path();
+        if !path.is_file() {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|_| format!("missing {}", path.display()))
+            .to_ascii_lowercase();
+        if text.contains("not a keyword net") {
+            keyword_net_files += 1;
+        }
+    }
+    assert_eq!(
+        keyword_net_files, 1,
+        "the ordered predicate lives in exactly one skill file"
     );
     assert!(
         tree.contains("both names on the archive"),
