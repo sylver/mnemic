@@ -43,10 +43,10 @@ pub use pack::{
     PackError, TypeDef,
 };
 pub use package::{
-    classify, is_type_name, parse_provenance, read_package, render_provenance, sha256_hex,
-    FileChange, Package, PackageBody, PackageEntry, PackageError, PackageFile, Provenance,
-    ProvenanceFile, ProvenanceSource, RowSource, TypeRow, TypeStatus, Upstream, VaultFile,
-    VaultSnapshot,
+    classify, is_type_name, list_types, parse_provenance, read_package, render_provenance,
+    sha256_hex, EmbeddedFile, FileChange, ListError, Package, PackageBody, PackageEntry,
+    PackageError, PackageFile, Provenance, ProvenanceFile, ProvenanceSource, RowSource, TypeRow,
+    TypeStatus, Upstream, VaultFile, VaultSnapshot,
 };
 pub use read::{read_note, Candidate, NoteView, ReadError};
 pub use search::{

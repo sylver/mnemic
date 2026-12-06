@@ -1,0 +1,47 @@
+# ADR-0018: Custom type packages and provenance
+
+## Status
+
+Accepted
+
+## Date
+
+2026-12-06
+
+## Context
+
+A custom type was a single `types/<name>.toml` overlay (ADR-0016). Copying one in from `contrib/types/` was a hand step, and nothing recorded where the file came from. A later command could not tell a fresh copy from a local edit, or from a newer official copy. The pack loader already reads only `*.toml` files directly under `types/` and skips directories. `check` does not treat anything under `types/` as a note.
+
+## Decision
+
+A custom type package is a folder named after the type:
+
+```
+<name>/
+  <name>.toml    the type declaration
+  skill/         optional; SKILL.md at the top, plus reference files
+  fixtures/      repository only
+  README.md      repository only
+```
+
+The type name matches `[a-z0-9][a-z0-9_-]*`. Exactly one `*.toml` sits at the top of the package. `skill/`, when present, holds at most 64 UTF-8 files, each at most 256 KiB and 1 MiB in all. Every skill path component matches `[A-Za-z0-9._-]+` and does not start with `.`. A symlink or any other non-file in the declaration or under `skill/` refuses the package. Anything else in the folder is ignored.
+
+Official packages are embedded from `contrib/types/<name>/` by a std-only `build.rs`. It embeds `<name>.toml` and `skill/**` only. The same reader accepts every later source.
+
+The vault snapshot is:
+
+```
+types/<name>.toml
+types/<name>/package.toml
+types/<name>/skill/**
+```
+
+`types/<name>/` is reserved for that type's package. `package.toml` is schema 1: `name`, `[source]` (`official` with `mnemic_version`, or `git` with `url`, `path`, optional `ref`, and `commit`), and `[[file]]` entries of vault-relative `path` and `sha256`. The file list does not include `package.toml`. There is no lock file for types.
+
+`mnemic type list` is read-only. Status, in order: `available` when an official type has no `types/<name>.toml`; `unmanaged` when that file exists and `package.toml` does not (`adoptable` when the bytes equal the embedded declaration); `invalid` when `package.toml` cannot be read, `name` is not the folder, a recorded path leaves `types/<name>.toml` and `types/<name>/`, or the declaration is missing; `edited` when a recorded file is missing or its hash differs, or an unrecorded file sits under `types/<name>/skill/`; `outdated` when an official package's embedded hashes differ from the recorded ones; otherwise `up-to-date`. `edited` wins over `outdated`. `upstream` is `same`, `newer`, or `unknown` on installed rows.
+
+The pack rules do not change. A directory under `types/` is still skipped. A `*.md` file directly under `types/` is still `INVALID_PACK`. Skill text under `types/<name>/` is not a note, so it is not checked, indexed, or searched.
+
+## Consequences
+
+`type add`, `type update`, and `mnemic skill <type>` can share this layout and this provenance file. `list` can report official types with no network and no write. A git source is stored and read back; comparing it to an upstream repository waits until that command exists. `check` still does not report package status.

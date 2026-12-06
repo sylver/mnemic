@@ -479,6 +479,10 @@ fn render_markdown() -> String {
          ## `mnemic use`\n\n\
          `mnemic use [<path>] [--clear] --json` prints one JSON document. With no argument it writes nothing and reports the vault this directory resolves to. `<path>` binds that vault's canonical root as the default. `--clear` removes the binding.\n\n\
          Success is `ok: true`, `error: null`, exit 0, and `data` with `vault`, `source`, `default`, `config`, and `changed`. `vault` is the resolved root or null. `source` is `cwd`, `default`, or null. `default` is the bound path or null. `config` is the user config path or null. `changed` is true only when this call wrote the file. The show form exits 0 when nothing resolves. It fails only on `BAD_CONFIG` in the user config.\n\n\
+         ## `mnemic type list`\n\n\
+         `mnemic type list [--json] [--vault <dir>]` prints one JSON document. It does not take the write lock and it does not write.\n\n\
+         Success is `ok: true`, `error: null`, exit 0, and `data.types[]` sorted by name. Each row has `name`, `status` (`available`, `unmanaged`, `up-to-date`, `outdated`, `edited`, `invalid`), `source` (`{kind: \"official\", mnemic_version}` or `{kind: \"git\", url, path, ref}`, null for `unmanaged`), `commit` (null for official), `has_skill`, `upstream` (`same`, `newer`, `unknown`; absent for `available` and `unmanaged`), `adoptable` (`unmanaged` rows only), `edited_files[]` (`path`, `change`: `modified`, `missing`, `added`), and `message` (`invalid` rows only). Core built-in types are not listed. A built-in name overlaid by `types/<name>.toml` is `unmanaged`.\n\n\
+         An unreadable or malformed `package.toml` is a row with status `invalid`, not a fatal error. `VAULT_NOT_FOUND`, `USAGE`, and `IO` are fatal. The pack failing to load is `CHECK_FAILED` with `INVALID_PACK`, the same shape `check` uses.\n\n\
          ## `mnemic skill`\n\n\
          ### mnemic skill\n\n\
          `mnemic skill [--reference <contract|types>] [--json]` prints the embedded agent skill. \

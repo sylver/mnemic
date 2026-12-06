@@ -2,7 +2,9 @@
 //!
 //! Callers hand the reader `(path, bytes)` pairs. This module does not open a vault.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -812,6 +814,231 @@ fn is_commit(value: &str) -> bool {
 
 fn escape(value: &str) -> String {
     value.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// One file of an official package embedded in the binary. `path` is package-relative.
+pub struct EmbeddedFile<'a> {
+    pub path: &'a str,
+    pub bytes: &'a [u8],
+}
+
+#[derive(Debug, Error)]
+pub enum ListError {
+    #[error(transparent)]
+    Pack(#[from] crate::pack::PackError),
+    #[error("{0}")]
+    Io(String),
+}
+
+/// Read `types/` and classify every custom type. Does not create or write anything.
+pub fn list_types(
+    vault: &Path,
+    embedded: &[(&str, &[EmbeddedFile<'_>])],
+    mnemic_version: &str,
+) -> Result<Vec<TypeRow>, ListError> {
+    crate::pack::resolve_pack(vault)?;
+    let files = read_types(vault)?;
+    let mut names: BTreeSet<String> = embedded
+        .iter()
+        .map(|(name, _)| (*name).to_string())
+        .collect();
+    for path in files.keys() {
+        if let Some(name) = declaration_name(path) {
+            names.insert(name.to_string());
+        }
+        if let Some(name) = package_toml_name(path) {
+            names.insert(name.to_string());
+        }
+    }
+    let mut rows = Vec::new();
+    for name in names {
+        let matched = embedded.iter().find(|(candidate, _)| *candidate == name);
+        let entries: Vec<PackageEntry<'_>> = matched
+            .map(|(_, files)| {
+                files
+                    .iter()
+                    .map(|file| PackageEntry {
+                        path: file.path,
+                        body: PackageBody::File(file.bytes),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let embedded_package = if matched.is_some() {
+            Some(
+                read_package(&entries)
+                    .map_err(|err| ListError::Io(format!("embedded {name}: {err}")))?,
+            )
+        } else {
+            None
+        };
+        rows.push(classify_vault(
+            &name,
+            embedded_package.as_ref(),
+            &files,
+            mnemic_version,
+        ));
+    }
+    Ok(rows)
+}
+
+fn classify_vault(
+    name: &str,
+    embedded: Option<&Package<'_>>,
+    files: &BTreeMap<String, TypeNode>,
+    mnemic_version: &str,
+) -> TypeRow {
+    let decl_path = format!("types/{name}.toml");
+    let pkg_path = format!("types/{name}/package.toml");
+    if let Some(TypeNode::Symlink) = files.get(&decl_path) {
+        return invalid_row(name, &format!("{decl_path} is not a regular file"));
+    }
+    let declaration = match files.get(&decl_path) {
+        Some(TypeNode::File(bytes)) => Some(bytes.as_slice()),
+        _ => None,
+    };
+    let package_error = match files.get(&pkg_path) {
+        Some(TypeNode::Unreadable(message)) => Some(
+            message
+                .clone()
+                .unwrap_or_else(|| format!("{pkg_path} is not a regular file")),
+        ),
+        Some(TypeNode::Symlink) => Some(format!("{pkg_path} is not a regular file")),
+        _ => None,
+    };
+    let prefix = format!("types/{name}/");
+    for (path, node) in files {
+        if path.starts_with(&prefix)
+            && path != &pkg_path
+            && matches!(node, TypeNode::Symlink)
+            && path.contains("/skill/")
+        {
+            return invalid_row(name, &format!("{path} is not a regular file"));
+        }
+    }
+    let owned: Vec<(String, Vec<u8>)> = files
+        .iter()
+        .filter(|(path, _)| path.starts_with(&prefix) && path.as_str() != pkg_path)
+        .filter_map(|(path, node)| match node {
+            TypeNode::File(bytes) => Some((path.clone(), bytes.clone())),
+            _ => None,
+        })
+        .collect();
+    let siblings: Vec<VaultFile<'_>> = owned
+        .iter()
+        .map(|(path, bytes)| VaultFile {
+            path: path.as_str(),
+            bytes: bytes.as_slice(),
+        })
+        .collect();
+    let package_bytes = match files.get(&pkg_path) {
+        Some(TypeNode::File(bytes)) => Some(bytes.as_slice()),
+        _ => None,
+    };
+    let package_toml = match (package_bytes, package_error) {
+        (_, Some(message)) => Some(Err(message)),
+        (Some(bytes), None) => Some(Ok(bytes)),
+        (None, None) => None,
+    };
+    let vault = VaultSnapshot {
+        declaration,
+        package_toml,
+        siblings: &siblings,
+    };
+    classify(name, embedded, &vault, mnemic_version)
+}
+
+enum TypeNode {
+    File(Vec<u8>),
+    Symlink,
+    Unreadable(Option<String>),
+}
+
+fn declaration_name(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("types/")?;
+    let name = rest.strip_suffix(".toml")?;
+    if name.contains('/') {
+        None
+    } else {
+        Some(name)
+    }
+}
+
+fn package_toml_name(path: &str) -> Option<&str> {
+    let rest = path.strip_prefix("types/")?;
+    let (name, file) = rest.split_once('/')?;
+    if file == "package.toml" && !name.is_empty() {
+        Some(name)
+    } else {
+        None
+    }
+}
+
+fn read_types(root: &Path) -> Result<BTreeMap<String, TypeNode>, ListError> {
+    let dir = root.join("types");
+    match fs::symlink_metadata(&dir) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeMap::new()),
+        Err(err) => return Err(ListError::Io(err.to_string())),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(ListError::Io("types is a symlink".to_string()))
+        }
+        Ok(meta) if !meta.is_dir() => return Ok(BTreeMap::new()),
+        Ok(_) => {}
+    }
+    if crate::vault::canonicalize_within(root, &dir).is_err() {
+        return Err(ListError::Io("types is outside the vault".to_string()));
+    }
+    let mut out = BTreeMap::new();
+    read_tree(root, &dir, "types", &mut out)?;
+    Ok(out)
+}
+
+fn read_tree(
+    root: &Path,
+    dir: &Path,
+    prefix: &str,
+    out: &mut BTreeMap<String, TypeNode>,
+) -> Result<(), ListError> {
+    let entries = fs::read_dir(dir).map_err(|err| ListError::Io(err.to_string()))?;
+    for entry in entries {
+        let entry = entry.map_err(|err| ListError::Io(err.to_string()))?;
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        let rel = format!("{prefix}/{name}");
+        let path = entry.path();
+        let file_type = entry
+            .file_type()
+            .map_err(|err| ListError::Io(err.to_string()))?;
+        if file_type.is_symlink() {
+            out.insert(rel, TypeNode::Symlink);
+            continue;
+        }
+        if file_type.is_dir() {
+            if crate::vault::canonicalize_within(root, &path).is_err() {
+                return Err(ListError::Io(format!("{rel} is outside the vault")));
+            }
+            read_tree(root, &path, &rel, out)?;
+            continue;
+        }
+        if !file_type.is_file() {
+            out.insert(rel, TypeNode::Symlink);
+            continue;
+        }
+        if !crate::check::regular_file_inside(root, &path) {
+            return Err(ListError::Io(format!("{rel} is outside the vault")));
+        }
+        match fs::read(&path) {
+            Ok(bytes) => {
+                out.insert(rel, TypeNode::File(bytes));
+            }
+            Err(err) if rel.ends_with("/package.toml") => {
+                out.insert(rel, TypeNode::Unreadable(Some(err.to_string())));
+            }
+            Err(err) => return Err(ListError::Io(format!("{rel}: {err}"))),
+        }
+    }
+    Ok(())
 }
 
 fn invalid(path: &str, message: impl Into<String>) -> PackageError {

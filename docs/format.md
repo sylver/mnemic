@@ -182,7 +182,56 @@ A new name adds a custom type. The same name replaces the built-in declaration w
 
 `check` validates custom fields the same way it validates built-in fields. A required field that is absent is `MISSING_FIELD`. A link on a field with `target` that does not resolve is `BROKEN_LINK`. `check` does not validate `state` values, the `date` kind, or that a resolved link target has the named type. Unknown keys are kept.
 
-Optional managed types ship under `contrib/types/<name>/`. The shadow type ships at `contrib/types/shadow/`. They are never installed by default. `init` never copies from `contrib/`. The binary never reads that folder. A vault opts in by copying `shadow.toml` into `<vault>/types/` when the file is missing. Leave the vault file when its bytes match the shipped file. Never overwrite a file that differs. Report that path instead. Commit the copied file with the vault. A skill may perform that copy. The binary has no command for it.
+Optional managed types ship under `contrib/types/<name>/`. The shadow type ships at `contrib/types/shadow/`. They are never installed by default. `init` never copies from `contrib/`. The binary embeds those packages. See [Custom type packages](#custom-type-packages). A vault can still opt in by copying `shadow.toml` into `<vault>/types/` when the file is missing. Leave the vault file when its bytes match the shipped file. Never overwrite a file that differs. Report that path instead. Commit the copied file with the vault.
+
+## Custom type packages
+
+A package is a folder named after the type:
+
+```
+<name>/
+  <name>.toml
+  skill/SKILL.md
+  skill/<reference>
+  fixtures/
+  README.md
+```
+
+`<name>.toml` is required. Its stem is the type name and matches `[a-z0-9][a-z0-9_-]*`. `skill/` is optional and, when present, has `SKILL.md` at its top. It holds at most 64 UTF-8 files, each at most 256 KiB, 1 MiB in all. Every skill path component matches `[A-Za-z0-9._-]+` and does not start with `.`. A symlink or other non-file in `<name>.toml` or under `skill/` refuses the package. `fixtures/` and `README.md` are repository files. They are not installed.
+
+Official packages are embedded from `contrib/types/<name>/`. The embedded files are `<name>.toml` and `skill/**` only.
+
+The vault snapshot is `types/<name>.toml`, `types/<name>/package.toml`, and `types/<name>/skill/**`. `types/<name>/` is reserved for that package. There is no lock file.
+
+`package.toml` is schema 1:
+
+```toml
+schema = 1
+name = "shadow"
+
+[source]
+kind = "official"
+mnemic_version = "0.1.2"
+
+[[file]]
+path = "types/shadow.toml"
+sha256 = "<64 hex>"
+```
+
+`kind` is `official` or `git`. Official source has `mnemic_version`. Git source has `url`, `path`, `commit`, and `ref` when one was requested. `[[file]]` lists every installed file, including the declaration, and not `package.toml`. Paths are vault-relative and use `/`. They must be `types/<name>.toml` or a path under `types/<name>/`.
+
+`mnemic type list` is read-only. It does not take the write lock. Status, in order:
+
+1. No `types/<name>.toml`, and the name is an embedded official type: `available`.
+2. `types/<name>.toml` exists and there is no `package.toml`: `unmanaged`. `adoptable` is true when those bytes equal the embedded declaration.
+3. `package.toml` is unreadable, `name` is not the folder, a `[[file]]` path leaves `types/<name>.toml` and `types/<name>/`, or the declaration is missing: `invalid`, with `message`.
+4. A recorded file is missing or its hash differs, or an unrecorded file sits under `types/<name>/skill/`: `edited`, with `edited_files` (`path`, `change` of `modified`, `missing`, or `added`).
+5. Official: the embedded hashes differ from the recorded ones: `outdated`. Git, with no remote comparison: `up-to-date` and `upstream` `unknown`.
+6. Otherwise `up-to-date`.
+
+`edited` wins over `outdated`. `upstream` (`same`, `newer`, `unknown`) is on every installed row. `source` is null for `unmanaged`. `commit` is null for official. Core built-in types are not listed. A built-in name overlaid by `types/<name>.toml` is `unmanaged`.
+
+A `*.md` file directly under `types/` is still `INVALID_PACK`. Files under `types/<name>/` are not notes. `check` does not report package status. `search` does not return skill text.
 
 ## Frontmatter edits
 

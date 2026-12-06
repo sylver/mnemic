@@ -81,6 +81,13 @@ fn main() -> ExitCode {
             vault,
         } => mv(note, dest, no_rewrite, json, vault),
         Command::Use { path, clear, json } => use_vault(path, clear, json),
+        Command::Type {
+            json,
+            vault,
+            command,
+        } => match command {
+            mnemic::cli::TypeCommand::List => type_list(json, vault),
+        },
         Command::Skill { reference, json } => skill(reference, json),
     }
 }
@@ -89,6 +96,92 @@ const SKILL_MD: &str = include_str!("../../../plugins/mnemic/skills/mnemic/SKILL
 const SKILL_CONTRACT: &str =
     include_str!("../../../plugins/mnemic/skills/mnemic/references/contract.md");
 const SKILL_TYPES: &str = include_str!("../../../plugins/mnemic/skills/mnemic/references/types.md");
+
+fn type_list(json: bool, vault: Option<PathBuf>) -> ExitCode {
+    let root = match open_command(vault.as_deref(), true, json) {
+        Ok(vault) => vault.root,
+        Err(code) => return code,
+    };
+    let embedded: Vec<(&str, Vec<mnemic_core::EmbeddedFile<'_>>)> = mnemic::embedded::PACKAGES
+        .iter()
+        .map(|package| {
+            let files = package
+                .files
+                .iter()
+                .map(|file| mnemic_core::EmbeddedFile {
+                    path: file.path,
+                    bytes: file.bytes,
+                })
+                .collect();
+            (package.name, files)
+        })
+        .collect();
+    let view: Vec<(&str, &[mnemic_core::EmbeddedFile<'_>])> = embedded
+        .iter()
+        .map(|(name, files)| (*name, files.as_slice()))
+        .collect();
+    match mnemic_core::list_types(&root, &view, env!("CARGO_PKG_VERSION")) {
+        Ok(types) => emit_types(json, &types),
+        Err(mnemic_core::ListError::Pack(err)) => {
+            let envelope = mnemic_core::findings_envelope(
+                vec![mnemic_core::invalid_pack_finding(&err)],
+                Vec::new(),
+                BTreeMap::new(),
+            );
+            emit(json, envelope, exit_code(EnvelopeCode::CheckFailed))
+        }
+        Err(mnemic_core::ListError::Io(message)) => emit(
+            json,
+            fatal_envelope(EnvelopeCode::Io, message),
+            exit_code(EnvelopeCode::Io),
+        ),
+    }
+}
+
+fn emit_types(json: bool, types: &[mnemic_core::TypeRow]) -> ExitCode {
+    if json {
+        let envelope = TypeListEnvelope {
+            ok: true,
+            data: Some(TypeListData { types }),
+            error: None,
+        };
+        match serde_json::to_string_pretty(&envelope) {
+            Ok(text) => println!("{text}"),
+            Err(err) => {
+                eprintln!("{err}");
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        for row in types {
+            println!("{} {}", row.name, status_label(row.status));
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn status_label(status: mnemic_core::TypeStatus) -> &'static str {
+    match status {
+        mnemic_core::TypeStatus::Available => "available",
+        mnemic_core::TypeStatus::Unmanaged => "unmanaged",
+        mnemic_core::TypeStatus::UpToDate => "up-to-date",
+        mnemic_core::TypeStatus::Outdated => "outdated",
+        mnemic_core::TypeStatus::Edited => "edited",
+        mnemic_core::TypeStatus::Invalid => "invalid",
+    }
+}
+
+#[derive(Serialize)]
+struct TypeListEnvelope<'a> {
+    ok: bool,
+    data: Option<TypeListData<'a>>,
+    error: Option<Value>,
+}
+
+#[derive(Serialize)]
+struct TypeListData<'a> {
+    types: &'a [mnemic_core::TypeRow],
+}
 
 fn skill(reference: Option<String>, json: bool) -> ExitCode {
     let (name, content) = match reference.as_deref() {
