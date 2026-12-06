@@ -18,6 +18,33 @@ fn help_exits_zero_and_shows_usage() {
 }
 
 #[test]
+fn type_help_describes_the_list_command() {
+    let group = output(&["type", "--help"]);
+    assert!(group.status.success(), "{group:?}");
+    let group_text = String::from_utf8(group.stdout).expect("utf-8");
+    assert!(group_text.contains("list"), "{group_text}");
+    assert!(
+        group_text.to_ascii_lowercase().contains("read-only"),
+        "{group_text}"
+    );
+    assert!(group_text.contains("available"), "{group_text}");
+    assert!(group_text.contains("invalid"), "{group_text}");
+
+    let list = output(&["type", "list", "--help"]);
+    assert!(list.status.success(), "{list:?}");
+    let list_text = String::from_utf8(list.stdout).expect("utf-8");
+    assert!(list_text.contains("--json"), "{list_text}");
+    assert!(list_text.contains("--vault"), "{list_text}");
+    assert!(list_text.contains("up-to-date"), "{list_text}");
+    assert!(list_text.contains("edited"), "{list_text}");
+    assert!(
+        list_text.to_ascii_lowercase().contains("read-only"),
+        "{list_text}"
+    );
+    assert!(list_text.contains("VAULT_NOT_FOUND"), "{list_text}");
+}
+
+#[test]
 fn version_prints_package_version() {
     let long = output(&["--version"]);
     let short = output(&["-V"]);
