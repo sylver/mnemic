@@ -110,7 +110,7 @@ fn b1_new_shadow_writes_profile_and_links_the_person() {
     for heading in [
         "## Frame",
         "## Questions",
-        "## Tests",
+        "## Checks",
         "## Refusals",
         "## Distinctions",
         "## Updates",
