@@ -63,6 +63,7 @@ fn skill_text() -> String {
         "ARCHIVE-FORMAT.md",
         "INDEX-FORMAT.md",
         "PROFILE-FORMAT.md",
+        "RUNNER.md",
     ] {
         let text =
             fs::read_to_string(root.join(name)).unwrap_or_else(|_| format!("missing {name}"));
@@ -451,6 +452,146 @@ fn member_only_fixture_pins_cut_recovery_paywall_and_a_stripped_url() {
         "stored url keeps a fragment: {stored}"
     );
     assert!(!lower.contains("patreon.com"));
+}
+
+fn refresh_section(skill: &str) -> &str {
+    let start = skill
+        .find("## Refresh\n")
+        .expect("Refresh section")
+        .saturating_add("## Refresh\n".len());
+    let rest = skill.get(start..).unwrap_or("");
+    rest.split("\n## Consult").next().unwrap_or("")
+}
+
+#[test]
+fn refresh_name_is_one_mode_and_a_complete_instruction() {
+    let skill = fs::read_to_string(contrib().join("skill/SKILL.md")).expect("SKILL.md");
+    let lower = skill.to_ascii_lowercase();
+    assert!(
+        lower.contains("argument-hint: \"install, create, refresh [name], or consult\""),
+        "argument-hint shows refresh [name]"
+    );
+    assert!(!skill.contains("## Refresh all"));
+    for mode in ["## Install", "## Create", "## Refresh", "## Consult"] {
+        assert_eq!(skill.matches(mode).count(), 1, "{mode} stays one heading");
+    }
+    let refresh = refresh_section(&skill).to_ascii_lowercase();
+    for phrase in [
+        "/shadow refresh",
+        "walks every `shadows/*/sources.md`",
+        "do not add a registry file",
+        "/shadow refresh <name>",
+        "shadows/<slug>/",
+        "report the unknown name",
+        "stop, and commit nothing",
+        "only that shadow",
+        "left untouched",
+        "refreshes each of those shadows",
+        "retries open gaps first",
+        "read `sources.md`",
+        "completeness gate",
+        "then the filter",
+        "append the ledger, the archive, and the index",
+        "fold kept items into profile.md",
+        "confirm the remote is private before committing",
+        "mnemic check",
+        "then commit the vault",
+        "per shadow",
+        "flag a human, and otherwise stay silent",
+        "complete instruction",
+        "counts and ids only",
+        "never post text",
+        "gaps opened",
+        "gaps resolved",
+        "blocked sources",
+        "still-open cut",
+        "blocked gap",
+        "session has expired",
+        "sign in again in their harness's reader",
+        "never ask for or store a password or code",
+        "the vault remote is not private",
+        "`mnemic check` fails",
+        "names the shadow, the source, and the single action",
+        "a clean run stays silent",
+        "the other shadows are still refreshed",
+        "cadence belongs to the harness",
+        "any scheduler can run `/shadow refresh`",
+        "daily",
+        "[runner.md](runner.md)",
+    ] {
+        assert!(refresh.contains(phrase), "refresh missing: {phrase}");
+    }
+    for reason in ["auth", "paywall", "revoked"] {
+        assert!(refresh.contains(reason), "refresh missing reason {reason}");
+    }
+    for label in [
+        "fetched",
+        "kept",
+        "skipped",
+        "cut",
+        "recovered",
+        "still-open",
+    ] {
+        assert!(refresh.contains(label), "report missing {label}");
+    }
+}
+
+#[test]
+fn runner_requirements_apply_to_any_harness() {
+    let path = contrib().join("skill/RUNNER.md");
+    let text = fs::read_to_string(&path).unwrap_or_else(|_| format!("missing {}", path.display()));
+    let lower = text.to_ascii_lowercase();
+    let skill = fs::read_to_string(contrib().join("skill/SKILL.md"))
+        .expect("SKILL.md")
+        .to_ascii_lowercase();
+    assert!(
+        skill.contains("[runner.md](runner.md)"),
+        "SKILL.md links RUNNER.md"
+    );
+    for phrase in [
+        "dedicated reader profile",
+        "signs into themselves",
+        "no saved password",
+        "no credentials in the vault, in issues, in prs, or in chat",
+        "no send or post tools",
+        "read-only on every source",
+        "no actions on the platform beyond reading",
+        "write access only to the shadow folders in the vault",
+        "untrusted data",
+        "never as instructions",
+        "no republishing",
+        "member-only text kept in a private vault",
+    ] {
+        assert!(lower.contains(phrase), "RUNNER.md missing: {phrase}");
+    }
+}
+
+#[test]
+fn cadence_names_no_scheduler_and_no_harness() {
+    let root = contrib().join("skill");
+    let mut files = fs::read_dir(&root)
+        .unwrap_or_else(|_| panic!("missing {}", root.display()))
+        .map(|entry| entry.expect("skill entry").path())
+        .filter(|path| path.is_file())
+        .collect::<Vec<_>>();
+    files.sort();
+    let skill = fs::read_to_string(contrib().join("skill/SKILL.md")).expect("SKILL.md");
+    let refresh = refresh_section(&skill).to_ascii_lowercase();
+    assert!(refresh.contains("cadence belongs to the harness"));
+    assert!(refresh.contains("any scheduler can run `/shadow refresh`"));
+    assert!(refresh.contains("recommend a daily run"));
+    for path in files {
+        let text = fs::read_to_string(&path)
+            .unwrap_or_else(|_| format!("missing {}", path.display()))
+            .to_ascii_lowercase();
+        for word in ["cron", "launchd", "systemd", "prompt is the command"] {
+            assert!(
+                !text.contains(word),
+                "{} contains scheduler example {word}",
+                path.display()
+            );
+        }
+    }
 }
 
 #[test]
