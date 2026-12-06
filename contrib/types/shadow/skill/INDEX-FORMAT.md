@@ -8,7 +8,7 @@ The index is not the procedure. `domains/<domain>.md` is how they think in that 
 
 One line per item. When the item is about several subject domains, file every one. Do not reduce several matches to one. An item about exactly one subject domain is filed only under that domain. An item that sits in several domains gets one line in each of those files, with the same id. Put those same names on the archive file and in the ledger `domains` cell.
 
-Put `unfiled` in its archive `domains:` list and in the ledger `domains` cell. It appears in no subject index. `unfiled` is a reserved index bucket, not a subject. Do not write `domains/unfiled.md` unless that bucket later earns its own tests or claims. That is the same rule as [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
+Put `unfiled` in its archive `domains:` list and in the ledger `domains` cell. It appears in no subject index. `unfiled` is a reserved index bucket, not a subject. Do not write `domains/unfiled.md` unless that bucket later earns its own checks or claims. That is the same rule as [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
 
 A subject domain is never a leftover or a catch-all. Do not file an unmatched item under an existing subject, including a large domain already in `index/`.
 
