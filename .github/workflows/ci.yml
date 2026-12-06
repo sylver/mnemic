@@ -49,6 +49,12 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo test --locked -p mnemic-core --lib five_thousand_notes_median -- --nocapture
+      - name: README command list matches clap
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          cargo run -p mnemic --bin mnemic-readme
+          git diff --exit-code
 
   conventional-commits:
     name: conventional commits

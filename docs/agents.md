@@ -11,4 +11,6 @@ Agent instructions for a mnemic vault live in `plugins/mnemic/skills/mnemic/`. `
 
 An optional output directory replaces the `docs/contract` location only. The skill references still land under the workspace root.
 
+`cargo run -p mnemic --bin mnemic-readme` rewrites the `## Commands` bullets in `README.md` between the `mnemic-readme` marker comments. Each bullet is one clap leaf (a full path such as `type list` when a command nests) and that leaf's `about`. CI on `ubuntu-latest` runs the generator and `git diff --exit-code`. There is no cargo test for that sync.
+
 `crates/mnemic-core/tests/contract_drift.rs` reads those committed files and fails with the file name when the bytes differ from the renderers. Skills point at `mnemic <verb> --help` and at `mnemic skill --reference contract` (and `types`) for commands, flags, codes, exits, and success `data`. They cover when and why, and they do not copy the CLI contract. `crates/mnemic/tests/skill_cmd.rs` runs the binary for `mnemic skill` outside a vault, `mnemic skill --reference types --json`, an unknown `--reference`, and `mnemic <verb> --help` exiting 0. A clap `CommandFactory` test checks that every argument has help text. Those tests check program behavior and the presence of help text. They do not assert on skill, Markdown, or help wording.
