@@ -9,19 +9,18 @@ alwaysApply: true
 # Pools: grok-4.7-* lines draw the seat's Cursor-models allowance; claude-* and gemini-* lines its Other-models allowance. Target: Cursor-models pool ~100% at cycle end, overflow on Gemini.
 # Tiers: a PR touching a never-auto-merge path (payments or remits, PHI, tenancy or RLS, auth, connector MFA, migrations) or a hard item is high-risk; every other PR is routine. Both tiers use the same lines below.
 # Every implementer lane (build, fix, CI-fix, rebase) runs grok-4.7-low.
-# Independence (mandatory): reviewer, verifier and judge lanes never run a model family that implemented any part of the PR.
-# gemini-4-neon starts at low effort; raise it to medium only if its reviews underperform claude-opus-5-5-low.
+# Independence: reviewer, verifier and judge lanes should never run a model family that implemented any part of the PR. Suspended for now: the current plan runs Grok models only, so review lanes use grok-4.7-medium (higher effort than implementers) until other models are available.
 feature, refactoring: grok-4.7-low
 bug-fix: grok-4.7-low
 perf-issue: grok-4.7-low
 hillclimb: grok-4.7-low
 judgment and prose: grok-4.7-low
 reflect tooling: grok-4.7-low
-reflect judgment, divergent, synthesizer: gemini-4-neon-low, claude-opus-5-5-low
+reflect judgment, divergent, synthesizer: grok-4.7-medium
 arena runners: grok-4.7-low
-arena cross-judge pool: claude-opus-5-5-low, gemini-4-neon-low
+arena cross-judge pool: grok-4.7-medium
 swarm workers: grok-4.7-low
-architect runners: gemini-4-neon-low, claude-opus-5-5-low
-interrogate reviewers: claude-opus-5-5-low, gemini-4-neon-low
-verifiers: claude-opus-5-5-low
+architect runners: grok-4.7-medium
+interrogate reviewers: grok-4.7-medium
+verifiers: grok-4.7-medium
 rebase range-diff checks: grok-4.7-low
