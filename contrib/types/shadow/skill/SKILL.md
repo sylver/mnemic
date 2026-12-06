@@ -2,7 +2,7 @@
 name: shadow
 description: Build or consult a shadow, a compiled procedure of how a person thinks, kept current from their sources.
 disable-model-invocation: true
-argument-hint: "install, create, refresh, or consult"
+argument-hint: "install, create, refresh [name], or consult"
 ---
 
 # Shadow
@@ -27,11 +27,25 @@ Done when every reachable source has a cursor, every blocked source names the mi
 
 ## Refresh
 
+`/shadow refresh [name]` is the keeper. This Refresh section, with the argument-hint, is the whole instruction. Any harness can invoke this section as the complete instruction, with nothing else needed. Runner requirements that apply in any harness are in [RUNNER.md](RUNNER.md).
+
+`/shadow refresh` (no argument) walks every `shadows/*/sources.md` in the vault and refreshes each of those shadows. That folder layout is the registry; do not add a registry file. `/shadow refresh <name>` refreshes only that shadow at `shadows/<slug>/`, where `<name>` is the slug. The others are left untouched. If `<name>` does not name a shadow in the vault, report the unknown name, stop, and commit nothing.
+
+The run, for each shadow being refreshed, retries open gaps first, reads sources, runs the gate and the filter, appends the ledger, the archive and the index, and folds into the profile. After every shadow in this run is refreshed, confirm the remote is private, run `mnemic check`, commit, write the per-shadow report, and apply the rules for flagging a human.
+
 Read `sources.md`. Every Refresh retries open gaps first, every run, until they resolve. A gap resolves when a complete re-read is stored whole, or it stays open. New items come after open gaps. For each source, fetch items newer than its cursor. Run the completeness gate in [FILTER.md](FILTER.md), then the filter, before a ledger row is written. Record fetched, kept, skipped, cut, recovered, and still-open counts for the run. Append the ledger, the archive, and the index for kept items. A first backfill window is a gap line under the ledger table.
 
 File each kept item with [INDEX-FORMAT.md](INDEX-FORMAT.md). Fold kept items into PROFILE.md and into the domain procedures they touch, using [PROFILE-FORMAT.md](PROFILE-FORMAT.md).
 
 A read returns items from that source, paged until the stored id. Which read depends on the source. The same pattern covers a public feed and a source that needs a login. A member-only source uses the signed-in read in [SOURCES-FORMAT.md](SOURCES-FORMAT.md). A summary search never supplies a row. A row is written when the read returned an id, a time, a URL, and text the completeness gate proved whole, and the filter kept the item. With the row, write the archive summary and the index lines. No full raw fetch is committed to Git. Credentials stay in your harness, never in the vault. A missing read blocks that source. The cursor advances only over items stored. Record a gap for a page that did not come back. A blocked gap is retried first on the next Refresh, is never cited, and the cursor never moves over it.
+
+Confirm the remote is private before committing. If the remote is public, the vault remote is not private: stop and commit nothing, and flag a human. Run `mnemic check`. Stop if it does not exit 0. If `mnemic check` fails, stop, do not commit, and flag a human. Then commit the vault.
+
+The short run report is per shadow: fetched, kept, skipped, cut, recovered, still-open, gaps opened, gaps resolved, and blocked sources with reason (`auth`, `paywall`, or `revoked`). The report gives counts and ids only, never post text.
+
+Flag a human, and otherwise stay silent. A clean run stays silent. Flag when any of these happens: the completeness gate leaves a still-open cut (a cut read that could not be completed in this run); a source is blocked, or a post is a `Blocked gap`, with reason `auth`, `paywall`, or `revoked`; a signed-in read's session has expired; the vault remote is not private; or `mnemic check` fails. The flag names the shadow, the source, and the single action the user must take (for an expired session, that action is to sign in again in their harness's reader; never ask for or store a password or code). On `/shadow refresh` with no argument, a blocked source on one shadow is flagged and the other shadows are still refreshed. When a signed-in read's session has expired, the source is `status: blocked`, `blocked: auth`, a human is flagged and asked to sign in again in their harness's reader, and the other shadows are still refreshed.
+
+Cadence belongs to the harness. It may recommend a daily run. Any scheduler can run `/shadow refresh`.
 
 Done when every source has either a cursor moved to the newest stored id or a recorded gap, every new item has index lines, and every claim in PROFILE.md cites an id that exists in LEDGER.md.
 
