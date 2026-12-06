@@ -1,23 +1,27 @@
 ---
-description: pstack per-role model choices
+description: pstack per-role model choices (overrides skill defaults)
 alwaysApply: true
 ---
-
+# pstack model configuration. One line per role. Delete a line to fall back to the skill default.
+# `inherit-parent` or `auto` as a value: the role runs on the parent chat model (omit Task `model`). Alias entries in a panel list still count toward its fan-out.
 # defaults: 2
-# budget: custom (team cost policy). Never use xhigh, max or fast variants for subagents.
-
-feature, refactoring: inherit-parent
-bug-fix: inherit-parent
-perf-issue: inherit-parent
-hillclimb: inherit-parent
-judgment and prose: inherit-parent
-hardest tasks: inherit-parent
-reflect tooling: inherit-parent
-reflect judgment: inherit-parent
-divergent: inherit-parent
-synthesizer: inherit-parent
-arena runners: inherit-parent
-arena cross-judge pool: inherit-parent
-swarm workers: inherit-parent
-architect runners: inherit-parent
-interrogate reviewers: inherit-parent
+# budget: custom (team cost policy). Never use xhigh, max, or fast variants for subagents.
+# Pools: grok-4.7-* lines draw the seat's Cursor-models allowance; claude-* and gemini-* lines its Other-models allowance. Target: Cursor-models pool ~100% at cycle end, overflow on Gemini.
+# Tiers: a PR touching a never-auto-merge path (payments or remits, PHI, tenancy or RLS, auth, connector MFA, migrations) or a hard item is high-risk; every other PR is routine. Both tiers use the same lines below.
+# Every implementer lane (build, fix, CI-fix, rebase) runs grok-4.7-low.
+# Independence (mandatory): reviewer, verifier and judge lanes never run a model family that implemented any part of the PR.
+# gemini-4-neon starts at low effort; raise it to medium only if its reviews underperform claude-opus-5-5-low.
+feature, refactoring: grok-4.7-low
+bug-fix: grok-4.7-low
+perf-issue: grok-4.7-low
+hillclimb: grok-4.7-low
+judgment and prose: grok-4.7-low
+reflect tooling: grok-4.7-low
+reflect judgment, divergent, synthesizer: gemini-4-neon-low, claude-opus-5-5-low
+arena runners: grok-4.7-low
+arena cross-judge pool: claude-opus-5-5-low, gemini-4-neon-low
+swarm workers: grok-4.7-low
+architect runners: gemini-4-neon-low, claude-opus-5-5-low
+interrogate reviewers: claude-opus-5-5-low, gemini-4-neon-low
+verifiers: claude-opus-5-5-low
+rebase range-diff checks: grok-4.7-low
