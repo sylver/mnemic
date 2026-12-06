@@ -1,5 +1,5 @@
 ---
-source: crates/mnemic/tests/skill.rs
+source: crates/mnemic/tests/skill_cmd.rs
 expression: redacted
 ---
 {

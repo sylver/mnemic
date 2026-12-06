@@ -2,8 +2,22 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
+const JSON_HELP: &str = "Print the JSON envelope. Fields are ok, error, and data. Exit 0 is success, 1 is IO, 2 is usage or findings, and 75 is LOCK_HELD. Codes and success data: mnemic skill --reference contract.";
+
+const VAULT_HELP: &str = "Vault root. --vault is exact (no walk). Without it, resolution is the current directory, then parents, then the use default. check PATH walks from that path and does not use the default. init does not walk to a parent and does not use the default.";
+
+const INIT_VAULT_HELP: &str = "Target directory. --vault is exact (no walk) and init does not use the use default. Without --vault, other commands resolve the current directory, then parents, then the use default. check PATH walks from that path and does not use the default. init does not walk to a parent.";
+
+const ROOT_LONG_ABOUT: &str = "\
+Mnemic vault CLI.
+
+Pass --json on every call. The JSON envelope fields are ok, error, and data.
+Exit 0 is success. Exit 1 is IO. Exit 2 is usage or findings. Exit 75 is LOCK_HELD.
+Codes, exits, and success data: mnemic skill --reference contract.
+Core types: mnemic skill --reference types.";
+
 #[derive(Parser)]
-#[command(name = "mnemic", version, about = "Mnemic")]
+#[command(name = "mnemic", version, about = "Mnemic", long_about = ROOT_LONG_ABOUT)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -13,27 +27,23 @@ pub struct Cli {
 pub enum Command {
     /// Check core frontmatter in a vault or one note.
     Check {
-        /// File or directory to check. Defaults to the vault root.
+        /// File or directory to check. Defaults to the vault root. Walks from this path and does not use the use default.
         path: Option<PathBuf>,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
-        /// Insert a missing id, and a missing type when the folder maps to one type.
+        /// Insert only a missing id, or a missing type when the folder maps to one type. Does not invent other fields.
         #[arg(long)]
         fix: bool,
     },
     /// Scaffold a vault in the target directory.
     Init {
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Target directory. Does not walk to a parent vault.
-        #[arg(long)]
+        #[arg(long, help = INIT_VAULT_HELP)]
         vault: Option<PathBuf>,
-        /// Actor written into `mnemic.toml` when that file is created.
+        /// Actor written into `mnemic.toml` when that file is created. There is no actor environment variable. Agents pass --as on every init.
         #[arg(long = "as")]
         actor: Option<String>,
     },
@@ -43,16 +53,14 @@ pub enum Command {
         note: String,
         /// `YYYY-MM-DD | source | summary` or `YYYY-MM-DD | summary`.
         text: String,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
-    /// Search parsed notes. Tokens are literal and combined with AND.
+    /// Search parsed notes. Tokens are literal and combined with AND. Zero hits is success.
     Search {
-        /// Whitespace-separated tokens. Every token must match.
+        /// Whitespace-separated tokens. Every token must match. Zero hits is success.
         query: Option<String>,
         /// Exact type name.
         #[arg(long = "type")]
@@ -66,36 +74,30 @@ pub enum Command {
         /// Maximum hits. Default 20. Zero or less is a usage error.
         #[arg(long)]
         limit: Option<i64>,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
     /// Print one note by id, slug, alias, or vault-relative path.
     Get {
         /// Id, slug, alias, or vault-relative path.
         query: String,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
     /// List outgoing links, backlinks, and broken links for one note.
     Links {
         /// Id, slug, alias, or vault-relative path.
         note: String,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
-    /// Create a note from a type template.
+    /// Create a note from a type template. A source note needs --path or --url.
     New {
         /// Type name in the loaded pack.
         type_name: String,
@@ -104,23 +106,21 @@ pub enum Command {
         /// Crockford ULID. Generated when omitted.
         #[arg(long)]
         id: Option<String>,
-        /// Actor stored in `created_by`. Overrides `actor` in `mnemic.toml`.
+        /// Actor stored in `created_by`. Overrides `actor` in `mnemic.toml`. There is no actor environment variable. Agents pass --as on every new.
         #[arg(long = "as")]
         actor: Option<String>,
-        /// Source frontmatter `path`. Rejected for every other type.
+        /// Source locator `path`. A source note needs this or --url (or both). Rejected for every other type.
         #[arg(long)]
         path: Option<String>,
-        /// Source frontmatter `url`. Rejected for every other type.
+        /// Source locator `url`. A source note needs this or --path (or both). Rejected for every other type.
         #[arg(long)]
         url: Option<String>,
         /// Declared field as `key=value`. Repeat to append list items.
         #[arg(long = "field")]
         field: Vec<String>,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
     /// Set declared frontmatter fields on a note.
@@ -133,27 +133,23 @@ pub enum Command {
         /// Append one `strings` or `tags` item as `key=value`.
         #[arg(long = "add")]
         add: Vec<String>,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
-    /// Move or rename a note and rewrite incoming wikilinks.
+    /// Move or rename a note and rewrite incoming wikilinks unless --no-rewrite.
     Mv {
         /// Path, id, slug, or alias.
         note: String,
         /// Vault-relative destination file or directory.
         dest: PathBuf,
-        /// Keep incoming wikilinks unchanged.
+        /// Leave incoming wikilinks unchanged. Without this flag, mv rewrites them.
         #[arg(long)]
         no_rewrite: bool,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
-        /// Vault root. Defaults to the nearest parent `mnemic.toml`.
-        #[arg(long)]
+        #[arg(long, help = VAULT_HELP)]
         vault: Option<PathBuf>,
     },
     /// Show or set the default vault.
@@ -163,17 +159,15 @@ pub enum Command {
         /// Remove the default vault.
         #[arg(long, conflicts_with = "path")]
         clear: bool,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
     },
-    /// Print the embedded agent skill, or one reference file.
+    /// Print the embedded agent skill, or one reference file. Works outside a vault. --reference contract prints the generated contract. --reference types prints the core types.
     Skill {
-        /// Reference to print: `contract` or `types`. Defaults to `SKILL.md`.
+        /// Reference to print: `contract` (generated contract) or `types` (core types). Omit to print SKILL.md. Works outside a vault.
         #[arg(long, value_name = "contract|types")]
         reference: Option<String>,
-        /// Print the JSON envelope.
-        #[arg(long)]
+        #[arg(long, help = JSON_HELP)]
         json: bool,
     },
 }
