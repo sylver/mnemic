@@ -21,7 +21,7 @@ Ada Example treats a source as evidence only after it is stored.
 
 What did they claim, and which item says so?
 
-## Tests
+## Checks
 
 A claim without a ledger id is not written.
 
