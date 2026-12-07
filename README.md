@@ -78,17 +78,19 @@ On another machine, clone your vault repository and run `mnemic` inside it. From
 
 ## Commands
 
-- `init`: scaffold a vault in a directory.
-- `new`: create a note from its type template.
-- `set`: write declared frontmatter fields, and append list items with `--add`.
-- `get`: print one note by id, slug, alias, or path.
-- `search`: find notes where every token matches. Filter with `--type`, `--tag`, and `--since`.
-- `links`: list outgoing links, backlinks, and broken links for a note.
-- `log`: append a dated line to a note's timeline.
-- `mv`: move or rename a note and rewrite the wikilinks that point to it.
-- `check`: validate front matter and links. `--fix` fills in a missing `id` and `type`.
-- `skill`: print the embedded agent skill and reference files.
-- `use`: show, set, or clear the default vault.
+<!-- mnemic-readme:start -->
+- `check`: Check core frontmatter in a vault or one note
+- `init`: Scaffold a vault in the target directory
+- `log`: Append one timeline line to a note
+- `search`: Search parsed notes. Tokens are literal and combined with AND. Zero hits is success
+- `get`: Print one note by id, slug, alias, or vault-relative path
+- `links`: List outgoing links, backlinks, and broken links for one note
+- `new`: Create a note from a type template. A source note needs --path or --url
+- `set`: Set declared frontmatter fields on a note
+- `mv`: Move or rename a note and rewrite incoming wikilinks unless --no-rewrite
+- `use`: Show or set the default vault
+- `skill`: Print the embedded agent skill, or one reference file. Works outside a vault. --reference contract prints the generated contract. --reference types prints the core types
+<!-- mnemic-readme:end -->
 
 Every command accepts `--json` and `--vault <path>`. Run `mnemic <command> --help` for the full options.
 
