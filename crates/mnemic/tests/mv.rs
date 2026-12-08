@@ -393,6 +393,102 @@ fn directory_destination_keeps_the_basename_and_creates_parents() {
     assert_eq!(got.status.code(), Some(0), "{}", stderr(&got));
 }
 
+fn shadow_vault() -> PathBuf {
+    let dir = tempfile::tempdir().expect("temp").keep();
+    let init = run(&dir, &["init", "--json", "--as", "sylver"]);
+    assert_eq!(init.status.code(), Some(0), "{}", stderr(&init));
+    fs::create_dir_all(dir.join("types")).expect("types");
+    fs::copy(
+        repo().join("contrib/types/shadow/shadow.toml"),
+        dir.join("types/shadow.toml"),
+    )
+    .expect("shadow type");
+    let person = run(&dir, &["new", "person", "Ann", "--as", "sylver", "--json"]);
+    assert_eq!(person.status.code(), Some(0), "{}", stderr(&person));
+    let shadow = run(
+        &dir,
+        &[
+            "new",
+            "shadow",
+            "Ann",
+            "--as",
+            "sylver",
+            "--field",
+            "person=people/ann",
+            "--json",
+        ],
+    );
+    assert_eq!(shadow.status.code(), Some(0), "{}", stderr(&shadow));
+    let note = run(&dir, &["new", "note", "Plain", "--as", "sylver", "--json"]);
+    assert_eq!(note.status.code(), Some(0), "{}", stderr(&note));
+    dir
+}
+
+#[test]
+fn valid_pack_refuses_an_entry_move_and_still_moves_an_ordinary_note() {
+    let vault = shadow_vault();
+    let profile = vault.join("shadows/ann/PROFILE.md");
+    assert!(profile.is_file());
+    let moved = run(
+        &vault,
+        &["mv", "shadows/ann/PROFILE.md", "notes/p.md", "--json"],
+    );
+    assert_eq!(moved.status.code(), Some(2), "{}", stderr(&moved));
+    assert_eq!(json(&moved)["error"]["code"], "ENTRY_IMMUTABLE");
+    assert!(profile.is_file());
+    assert!(!vault.join("notes/p.md").exists());
+
+    let search = run(&vault, &["search", "Plain", "--json"]);
+    assert_eq!(search.status.code(), Some(0), "{}", stderr(&search));
+    assert_eq!(json(&search)["ok"], true);
+
+    let ordinary = run(
+        &vault,
+        &["mv", "inbox/plain.md", "notes/moved.md", "--json"],
+    );
+    assert_eq!(ordinary.status.code(), Some(0), "{}", stderr(&ordinary));
+    assert!(vault.join("notes/moved.md").is_file());
+    assert!(!vault.join("inbox/plain.md").exists());
+    assert!(profile.is_file());
+}
+
+#[test]
+fn invalid_pack_fails_mv_and_search_and_moves_nothing() {
+    let vault = shadow_vault();
+    fs::write(vault.join("types/bad.toml"), "broken\n").expect("bad type");
+    let profile = vault.join("shadows/ann/PROFILE.md");
+    let plain = vault.join("inbox/plain.md");
+    assert!(profile.is_file());
+    assert!(plain.is_file());
+
+    let entry = run(
+        &vault,
+        &["mv", "shadows/ann/PROFILE.md", "notes/p.md", "--json"],
+    );
+    assert_eq!(entry.status.code(), Some(1), "{}", stderr(&entry));
+    assert_eq!(json(&entry)["error"]["code"], "IO");
+    assert!(json(&entry)["data"].is_null());
+    assert!(profile.is_file());
+    assert!(!vault.join("notes/p.md").exists());
+
+    let ordinary = run(
+        &vault,
+        &["mv", "inbox/plain.md", "notes/moved.md", "--json"],
+    );
+    assert_eq!(ordinary.status.code(), Some(1), "{}", stderr(&ordinary));
+    assert_eq!(json(&ordinary)["error"]["code"], "IO");
+    assert!(json(&ordinary)["data"].is_null());
+    assert!(plain.is_file());
+    assert!(!vault.join("notes/moved.md").exists());
+
+    let search = run(&vault, &["search", "Plain", "--json"]);
+    assert_eq!(search.status.code(), Some(1), "{}", stderr(&search));
+    assert_eq!(json(&search)["error"]["code"], "IO");
+    assert!(json(&search)["data"].is_null());
+    assert!(profile.is_file());
+    assert!(plain.is_file());
+}
+
 fn alias_block(text: &str) -> String {
     text.split("---")
         .nth(1)

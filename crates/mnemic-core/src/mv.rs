@@ -159,7 +159,7 @@ fn move_locked(
     };
     let rules = crate::pack::resolve_pack(root)
         .map(|pack| crate::pack::EntryRules::from_pack(&pack))
-        .unwrap_or_default();
+        .map_err(|err| MoveError::Io(err.to_string()))?;
     if rules.entry_note(&located.path) == Some(true) {
         return Err(MoveError::EntryImmutable(format!(
             "{} is an entry note and cannot be moved",

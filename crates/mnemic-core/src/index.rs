@@ -113,7 +113,7 @@ impl VaultIndex {
         let root = fs::canonicalize(root).map_err(|err| CheckFatal::Io(err.to_string()))?;
         let entries = crate::pack::resolve_pack(&root)
             .map(|pack| EntryRules::from_pack(&pack))
-            .unwrap_or_default();
+            .map_err(|err| CheckFatal::Io(err.to_string()))?;
         let mut files = Vec::new();
         collect_notes(&root, &root, &entries, &mut files)?;
         files.sort();
