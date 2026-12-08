@@ -28,6 +28,7 @@ const STATUSES: &[&str] = &["active", "archived", "superseded"];
 pub enum CheckFatal {
     Usage(String),
     Io(String),
+    Outside(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -40,7 +41,7 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
     let (root, _) = match crate::vault::canonicalize_within(&vault.root, path) {
         Ok(confined) => confined,
         Err(crate::vault::ConfineError::Outside(message)) => {
-            return Err(CheckFatal::Usage(message))
+            return Err(CheckFatal::Outside(message))
         }
         Err(crate::vault::ConfineError::Io(message)) => return Err(CheckFatal::Io(message)),
     };
@@ -56,7 +57,7 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
     let rules = EntryRules::from_pack(&pack);
     let (root, start, files) = match locate_notes(&root, path, &rules) {
         Ok(located) => located,
-        Err(LocateError::Outside(message)) => return Err(CheckFatal::Usage(message)),
+        Err(LocateError::Outside(message)) => return Err(CheckFatal::Outside(message)),
         Err(LocateError::Io(message)) => return Err(CheckFatal::Io(message)),
     };
     let mut findings = Vec::new();
@@ -403,6 +404,7 @@ pub(crate) fn locate_notes(
     } else {
         collect_notes(&root, &start, rules, &mut files).map_err(|err| match err {
             CheckFatal::Io(message) | CheckFatal::Usage(message) => LocateError::Io(message),
+            CheckFatal::Outside(message) => LocateError::Outside(message),
         })?;
     }
     files.sort();

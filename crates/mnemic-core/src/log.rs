@@ -149,9 +149,9 @@ fn log_locked(
     txn: &WriteTxn,
 ) -> Result<LogResult, LogError> {
     let index = VaultIndex::load(root).map_err(|err| match err {
-        crate::check::CheckFatal::Usage(message) | crate::check::CheckFatal::Io(message) => {
-            LogError::Io(message)
-        }
+        crate::check::CheckFatal::Usage(message)
+        | crate::check::CheckFatal::Io(message)
+        | crate::check::CheckFatal::Outside(message) => LogError::Io(message),
     })?;
     let resolved = match index.resolve_argument(note) {
         Ok(resolved) => resolved,

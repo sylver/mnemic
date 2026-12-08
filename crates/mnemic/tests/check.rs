@@ -317,6 +317,70 @@ fn case_fold_vault_exits_zero() {
 }
 
 #[test]
+fn check_of_an_outside_file_is_outside_vault() {
+    let vault = tempfile::tempdir().expect("vault");
+    fs::write(
+        vault.path().join("mnemic.toml"),
+        "schema_version = 1\nactor = \"sylver\"\n",
+    )
+    .unwrap();
+    let outside = tempfile::tempdir().expect("outside");
+    let file = outside.path().join("a.md");
+    fs::write(&file, "outside\n").unwrap();
+    let before = fs::read(&file).unwrap();
+    let path = file.to_str().expect("utf-8");
+    let vault_arg = vault.path().to_str().expect("utf-8");
+    let output = common::mnemic()
+        .args(["check", path, "--vault", vault_arg, "--json"])
+        .output()
+        .expect("run");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let body: serde_json::Value = serde_json::from_slice(&output.stdout).expect("json");
+    assert_eq!(body["error"]["code"], "OUTSIDE_VAULT");
+    assert!(body["data"].is_null());
+    assert_eq!(fs::read(&file).unwrap(), before);
+
+    let fixed = common::mnemic()
+        .args(["check", "--fix", path, "--vault", vault_arg, "--json"])
+        .output()
+        .expect("run");
+    assert_eq!(fixed.status.code(), Some(2), "{fixed:?}");
+    let fixed_body: serde_json::Value = serde_json::from_slice(&fixed.stdout).expect("json");
+    assert_eq!(fixed_body["error"]["code"], "OUTSIDE_VAULT");
+    assert!(fixed_body["data"].is_null());
+    assert_eq!(fs::read(&file).unwrap(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn check_of_a_symlink_to_an_outside_file_is_outside_vault() {
+    use std::os::unix::fs::symlink;
+
+    let vault = tempfile::tempdir().expect("vault");
+    fs::write(
+        vault.path().join("mnemic.toml"),
+        "schema_version = 1\nactor = \"sylver\"\n",
+    )
+    .unwrap();
+    let outside = tempfile::tempdir().expect("outside");
+    let file = outside.path().join("a.md");
+    fs::write(&file, "outside\n").unwrap();
+    let link = vault.path().join("link.md");
+    symlink(&file, &link).unwrap();
+    let link_arg = link.to_str().expect("utf-8");
+    let vault_arg = vault.path().to_str().expect("utf-8");
+    let output = common::mnemic()
+        .args(["check", link_arg, "--vault", vault_arg, "--json"])
+        .output()
+        .expect("run");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let body: serde_json::Value = serde_json::from_slice(&output.stdout).expect("json");
+    assert_eq!(body["error"]["code"], "OUTSIDE_VAULT");
+    assert!(body["data"].is_null());
+    assert_eq!(fs::read(&file).unwrap(), b"outside\n");
+}
+
+#[test]
 fn unknown_check_flag_is_rejected() {
     let output = run(&["check", "--nope"]);
     assert_eq!(output.status.code(), Some(2));

@@ -41,7 +41,7 @@ Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal cod
 | `ENTRY_IMMUTABLE` | 2 |
 | `INVALID_PACKAGE` | 2 |
 
-`LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock.
+`LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock. `check` on a path that canonicalizes outside the vault, including a symlink inside the vault that points at an outside file, is `OUTSIDE_VAULT`. That code is fatal, `data` is null, and the exit is 2.
 
 ## `check --fix`
 

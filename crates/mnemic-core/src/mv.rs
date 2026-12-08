@@ -147,9 +147,9 @@ fn move_locked(
     txn: &WriteTxn,
 ) -> Result<MoveResult, MoveError> {
     let index = VaultIndex::load(root).map_err(|err| match err {
-        crate::check::CheckFatal::Usage(message) | crate::check::CheckFatal::Io(message) => {
-            MoveError::Io(message)
-        }
+        crate::check::CheckFatal::Usage(message)
+        | crate::check::CheckFatal::Io(message)
+        | crate::check::CheckFatal::Outside(message) => MoveError::Io(message),
     })?;
     let shape = dest_shape(root, dest)?;
     let located = locate(&index, root, note, &shape)?;
@@ -629,9 +629,9 @@ fn rewrite_incoming(
     let new_rel = note.path.strip_suffix(".md").unwrap_or(&note.path);
     let mut paths: Vec<String> = VaultIndex::load(root)
         .map_err(|err| match err {
-            crate::check::CheckFatal::Usage(message) | crate::check::CheckFatal::Io(message) => {
-                MoveError::Io(message)
-            }
+            crate::check::CheckFatal::Usage(message)
+            | crate::check::CheckFatal::Io(message)
+            | crate::check::CheckFatal::Outside(message) => MoveError::Io(message),
         })?
         .notes()
         .map(|item| item.path.to_string())

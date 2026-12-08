@@ -143,6 +143,7 @@ fn fix_locked<C: Clock>(
     .map_err(|err| match err {
         check::CheckFatal::Usage(message) => FixError::Usage(message),
         check::CheckFatal::Io(message) => FixError::Io(message),
+        check::CheckFatal::Outside(message) => FixError::Outside(message),
     })?;
     Ok(FixOutcome { changes, report })
 }

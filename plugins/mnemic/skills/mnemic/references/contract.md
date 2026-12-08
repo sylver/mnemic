@@ -49,6 +49,8 @@ Findings (`BAD_ID`, `MISSING_FIELD`, `BAD_FRONTMATTER`, `UNKNOWN_TYPE`, `ALIAS_C
 
 Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal code. `VAULT_NOT_FOUND`, `USAGE`, `BAD_CONFIG`, `UNSUPPORTED_VAULT_VERSION`, and `NESTED_VAULT` are fatal. They are never entries in `data.errors`. `VAULT_NOT_FOUND` `error.details` includes `searched_from`, the absolute path the walk started from. When a bound default vault was tried and has no `mnemic.toml`, `details` also includes `default` and `config`. `init` returns `NESTED_VAULT` when a parent of the target already has `mnemic.toml`. `get` and `links` return `NOT_FOUND` when the resolver misses, `AMBIGUOUS` when a slug or alias matches more than one note (`error.details.candidates` lists `id` and `path`), and `OUTSIDE_VAULT` when a path escapes the vault. Those three are fatal. A missing id and a missing slug both use `NOT_FOUND`. `mv` adds `DEST_EXISTS`, `NOTE_ARCHIVED`, `ALIAS_NOT_UNIQUE`, `SLUG_COLLISION`, `RAW_IMMUTABLE`, and `ENTRY_IMMUTABLE`. A path that leaves the vault is `OUTSIDE_VAULT`.
 
+`LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock. `check` on a path that canonicalizes outside the vault, including a symlink inside the vault that points at an outside file, is `OUTSIDE_VAULT`. That code is fatal, `data` is null, and the exit is 2.
+
 `--json` always includes `data.changes` on `--fix`: `{ "path", "field": "id"|"type", "old": null, "new" }`. When findings remain, the shape is `CHECK_FAILED`, exit 2, and `data.changes` still lists what was written. `USAGE`, `VAULT_NOT_FOUND`, `LOCK_HELD`, `IO`, and `OUTSIDE_VAULT` use `data: null`. A path that canonicalizes outside the vault is `OUTSIDE_VAULT` and is not written.
 
 `mnemic get --json` success is `ok: true`, `error: null`, and `data` with `id`, `path`, `slug`, `title`, `type`, `status`, `frontmatter`, `body`, `outgoing`, and `backlinks`. Exit 0.
@@ -124,7 +126,7 @@ Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal cod
 | `ENTRY_IMMUTABLE` | 2 |
 | `INVALID_PACKAGE` | 2 |
 
-`LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock.
+`LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock. `check` on a path that canonicalizes outside the vault, including a symlink inside the vault that points at an outside file, is `OUTSIDE_VAULT`. That code is fatal, `data` is null, and the exit is 2.
 
 ## `check --fix`
 

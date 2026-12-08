@@ -384,7 +384,9 @@ fn render_markdown() -> String {
     }
     out.push_str(
         "\n`LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. \
-         `check` without `--fix` does not take the vault lock.\n\n\
+         `check` without `--fix` does not take the vault lock. \
+         `check` on a path that canonicalizes outside the vault, including a symlink inside the vault that points at an outside file, is `OUTSIDE_VAULT`. \
+         That code is fatal, `data` is null, and the exit is 2.\n\n\
          ## `check --fix`\n\n\
          `mnemic check --fix [--json] [--vault <path>] [path]` uses the same discovery as `check`. \
          It inserts a missing `id` (Crockford ULID; the time component comes from the clock, not mtime) \
