@@ -206,7 +206,7 @@ fn log_locked(
             heading_created: false,
         });
     }
-    let stamped = FrontmatterEdit::replace(&applied.text, "updated", &stamp(clock))
+    let stamped = FrontmatterEdit::replace_or_insert(&applied.text, "updated", &stamp(clock))
         .map_err(|err| LogError::Io(format!("updated: {err}")))?;
     txn.atomic_write(&full, stamped.as_bytes())
         .map_err(|err| LogError::Io(err.to_string()))?;

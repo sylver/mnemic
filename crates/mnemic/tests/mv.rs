@@ -489,6 +489,41 @@ fn invalid_pack_fails_mv_and_search_and_moves_nothing() {
     assert!(plain.is_file());
 }
 
+#[test]
+fn mv_inserts_updated_when_the_slug_changes_and_the_key_is_absent() {
+    let dir = tempfile::tempdir().expect("temp");
+    let output = run(dir.path(), &["init", "--as", "t", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let note = dir.path().join("inbox/a.md");
+    fs::write(
+        &note,
+        "\
+---\n\
+id: \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\n\
+type: note\n\
+schema_version: 1\n\
+title: A\n\
+created: 2026-11-23T00:00:00Z\n\
+created_by: \"t\"\n\
+status: active\n\
+---\n\
+\n\
+Body\n",
+    )
+    .unwrap();
+    let moved = run(dir.path(), &["mv", "a", "notes/a2.md", "--json"]);
+    assert_eq!(moved.status.code(), Some(0), "{}", stderr(&moved));
+    let body = json(&moved);
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["data"]["to"], "notes/a2.md");
+    assert_eq!(body["data"]["alias_added"], true);
+    let written = fs::read_to_string(dir.path().join("notes/a2.md")).unwrap();
+    assert!(written.lines().any(|line| line.starts_with("updated: 20")));
+    assert!(written.contains("a"));
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
+}
+
 fn alias_block(text: &str) -> String {
     text.split("---")
         .nth(1)

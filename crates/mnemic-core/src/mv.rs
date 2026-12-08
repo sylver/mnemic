@@ -220,7 +220,7 @@ fn move_locked(
             FrontmatterEdit::append_sequence_item(&source, "aliases", &located.slug)
                 .map_err(|err| MoveError::Io(format!("aliases: {err}")))?
         };
-        let stamped = FrontmatterEdit::replace(&with_alias, "updated", &stamp(clock))
+        let stamped = FrontmatterEdit::replace_or_insert(&with_alias, "updated", &stamp(clock))
             .map_err(|err| MoveError::Io(format!("updated: {err}")))?;
         txn.atomic_write(&source_full, stamped.as_bytes())
             .map_err(|err| MoveError::Io(err.to_string()))?;

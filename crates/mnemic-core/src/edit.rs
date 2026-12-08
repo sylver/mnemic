@@ -46,6 +46,16 @@ impl FrontmatterEdit {
         Ok(out)
     }
 
+    /// Replace a top-level key, or insert it before the closing fence when absent.
+    pub fn replace_or_insert(source: &str, key: &str, yaml: &str) -> Result<String, EditError> {
+        let note = frontmatter::parse_note(source)?;
+        if top_level_key(source, &note.keys, key).is_some() {
+            Self::replace(source, key, yaml)
+        } else {
+            Self::insert(source, key, yaml)
+        }
+    }
+
     pub fn replace(source: &str, key: &str, yaml: &str) -> Result<String, EditError> {
         one_line(key, yaml)?;
         let note = frontmatter::parse_note(source)?;
@@ -633,6 +643,20 @@ kind: note\n\
 \n\
 Body stays\n"
         );
+    }
+
+    #[test]
+    fn replace_or_insert_writes_a_missing_key_and_replaces_a_present_one() {
+        let inserted =
+            FrontmatterEdit::replace_or_insert(SOURCE, "updated", "2026-12-08T00:00:00Z")
+                .expect("insert");
+        assert!(inserted.contains("title: \"Hi\"\nupdated: 2026-12-08T00:00:00Z\n---\n"));
+        let replaced =
+            FrontmatterEdit::replace_or_insert(&inserted, "updated", "2026-12-09T00:00:00Z")
+                .expect("replace");
+        assert!(replaced.contains("updated: 2026-12-09T00:00:00Z\n"));
+        assert!(!replaced.contains("2026-12-08T00:00:00Z"));
+        assert!(replaced.contains("Body stays\n"));
     }
 
     #[test]

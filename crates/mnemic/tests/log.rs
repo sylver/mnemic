@@ -504,6 +504,40 @@ fn assert_scan_finishes(vault: &Path) {
     );
 }
 
+#[test]
+fn log_inserts_updated_when_the_note_has_none() {
+    let dir = tempfile::tempdir().expect("temp");
+    let output = run(dir.path(), &["init", "--as", "t", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let note = dir.path().join("decisions/d1.md");
+    fs::write(
+        &note,
+        "\
+---\n\
+id: \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\n\
+type: decision\n\
+schema_version: 1\n\
+title: D\n\
+created: 2026-11-23T00:00:00Z\n\
+created_by: \"t\"\n\
+status: active\n\
+---\n\
+\n\
+Chosen.\n",
+    )
+    .unwrap();
+    let logged = run(dir.path(), &["log", "d1", "2026-12-07 | hi", "--json"]);
+    assert_eq!(logged.status.code(), Some(0), "{}", stderr(&logged));
+    let body: Value = serde_json::from_slice(&logged.stdout).unwrap();
+    assert_eq!(body["ok"], true);
+    assert_eq!(body["data"]["noop"], false);
+    let written = fs::read_to_string(&note).unwrap();
+    assert!(written.lines().any(|line| line.starts_with("updated: 20")));
+    assert!(written.contains("- 2026-12-07 | hi"));
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
+}
+
 fn bullets_after<'a>(body: &'a str, heading: &str) -> Vec<&'a str> {
     body.split(heading)
         .nth(1)
