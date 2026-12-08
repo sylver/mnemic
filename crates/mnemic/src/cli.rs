@@ -218,18 +218,40 @@ pub enum TypeCommand {
             An unreadable or malformed package.toml is an invalid row, not a fatal error. \
             VAULT_NOT_FOUND, USAGE, and IO are fatal.")]
     List,
-    /// Install an official type into the vault.
-    #[command(long_about = "Install an embedded official type into the vault.\n\n\
-            The name matches [a-z0-9][a-z0-9_-]*. Any other argument is a git source, \
-            which is not supported yet.\n\n\
-            Holds the write lock. Plans types/<name>.toml, types/<name>/skill/**, and \
-            types/<name>/package.toml. Writes a missing file, leaves an identical file, \
-            and refuses a different file. Any refusal writes nothing.\n\n\
-            A declaration that already equals the embedded file and has no package.toml \
-            is adopted. Skill files are written, then the declaration, then package.toml.\n\n\
-            --json prints the envelope. --vault <dir> selects the vault.")]
+    /// Install an official type, or a git package (--path, --ref, --trust).
+    #[command(
+        long_about = "Install an official type, or a package from a git repository.\n\n\
+            A plain name matches [a-z0-9][a-z0-9_-]* and installs that embedded official type. \
+            Any other argument is a git source: https://, ssh://, or scp-style git@host:path. \
+            A trailing @ref is a ref when the text after the last @ has no / and no :. \
+            --ref sets the ref explicitly, including a branch that contains /. Both forms \
+            together is an error. --path selects the package directory. The default is the \
+            repository root.\n\n\
+            Without --trust, a git source is fetched and validated and nothing is written. \
+            The result names the commit and the command that installs that commit. Pass \
+            --trust only when you mean to install that source. --trust is a plain flag.\n\n\
+            The install holds the write lock. It plans types/<name>.toml, \
+            types/<name>/skill/**, and types/<name>/package.toml. It writes a missing file, \
+            leaves an identical file, and refuses a different file. Any refusal writes nothing.\n\n\
+            A declaration that already equals the package file and has no package.toml is \
+            adopted. Skill files are written, then the declaration, then package.toml.\n\n\
+            A source or ref that starts with - is an error. http://, file://, ext::, git://, \
+            and a scheme-less path are errors. A url with a password is an error. --path that \
+            is absolute or contains .. is an error.\n\n\
+            --json prints the envelope. --vault <dir> selects the vault."
+    )]
     Add {
-        /// Official type name. Any other argument is a git source, which is not supported yet.
-        name: String,
+        /// Official type name, or a git source (https://, ssh://, or git@host:path).
+        #[arg(value_name = "name-or-git-source", allow_hyphen_values = true)]
+        source: String,
+        /// Git ref. Use this for a branch name that contains /.
+        #[arg(long = "ref", value_name = "ref", allow_hyphen_values = true)]
+        git_ref: Option<String>,
+        /// Package directory inside the repository. Default is the repository root.
+        #[arg(long, value_name = "subdir")]
+        path: Option<String>,
+        /// Install the git source. Without this flag the command writes nothing.
+        #[arg(long)]
+        trust: bool,
     },
 }

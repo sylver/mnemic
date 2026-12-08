@@ -1,3 +1,6 @@
+mod git_fetch;
+mod type_git;
+mod type_source;
 mod user_config;
 
 use std::path::{Path, PathBuf};
@@ -87,7 +90,12 @@ fn main() -> ExitCode {
             command,
         } => match command {
             mnemic::cli::TypeCommand::List => type_list(json, vault),
-            mnemic::cli::TypeCommand::Add { name } => type_add(name, json, vault),
+            mnemic::cli::TypeCommand::Add {
+                source,
+                git_ref,
+                path,
+                trust,
+            } => type_add(source, git_ref, path, trust, json, vault),
         },
         Command::Skill {
             type_name,
@@ -144,14 +152,28 @@ fn type_list(json: bool, vault: Option<PathBuf>) -> ExitCode {
     }
 }
 
-fn type_add(name: String, json: bool, vault: Option<PathBuf>) -> ExitCode {
-    if !mnemic_core::is_type_name(&name) {
-        return emit(
-            json,
-            fatal_envelope(EnvelopeCode::Usage, "git sources are not supported yet"),
-            exit_code(EnvelopeCode::Usage),
-        );
-    }
+fn type_add(
+    source: String,
+    git_ref: Option<String>,
+    path: Option<String>,
+    trust: bool,
+    json: bool,
+    vault: Option<PathBuf>,
+) -> ExitCode {
+    let parsed = match type_source::parse(&source, git_ref.as_deref(), path.as_deref(), trust) {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            return emit(
+                json,
+                fatal_envelope(EnvelopeCode::Usage, message),
+                exit_code(EnvelopeCode::Usage),
+            );
+        }
+    };
+    let name = match parsed {
+        type_source::TypeSource::Git(git) => return type_git::add_git(git, json, vault),
+        type_source::TypeSource::Official(name) => name,
+    };
     let root = match open_command(vault.as_deref(), true, json) {
         Ok(vault) => vault.root,
         Err(code) => return code,
@@ -1682,6 +1704,7 @@ fn error_name(code: EnvelopeCode) -> &'static str {
         EnvelopeCode::RawImmutable => "RAW_IMMUTABLE",
         EnvelopeCode::EntryImmutable => "ENTRY_IMMUTABLE",
         EnvelopeCode::InvalidPackage => "INVALID_PACKAGE",
+        EnvelopeCode::TrustRequired => "TRUST_REQUIRED",
     }
 }
 

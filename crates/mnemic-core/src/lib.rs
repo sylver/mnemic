@@ -43,11 +43,11 @@ pub use pack::{
     PackError, TypeDef,
 };
 pub use package::{
-    add_official_type, classify, is_type_name, list_types, parse_provenance, read_package,
-    read_type_skill, render_provenance, sha256_hex, AddAction, AddError, AddFile, AddSuccess,
-    EmbeddedFile, FileChange, ListError, Package, PackageBody, PackageEntry, PackageError,
-    PackageFile, Provenance, ProvenanceFile, ProvenanceSource, RowSource, SkillReadError, TypeRow,
-    TypeSkillFile, TypeStatus, Upstream, VaultFile, VaultSnapshot,
+    add_official_type, add_package, classify, is_type_name, list_types, parse_provenance,
+    read_package, read_type_skill, render_provenance, sha256_hex, AddAction, AddError, AddFile,
+    AddSource, AddSuccess, EmbeddedFile, FileChange, ListError, Package, PackageBody, PackageEntry,
+    PackageError, PackageFile, Provenance, ProvenanceFile, ProvenanceSource, RowSource,
+    SkillReadError, TypeRow, TypeSkillFile, TypeStatus, Upstream, VaultFile, VaultSnapshot,
 };
 pub use read::{read_note, Candidate, NoteView, ReadError};
 pub use search::{
