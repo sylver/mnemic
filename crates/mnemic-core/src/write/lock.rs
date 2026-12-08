@@ -127,32 +127,56 @@ fn open_lock(lock_path: &Path) -> Result<File, Error> {
                 format!("lock path has no parent: {}", lock_path.display()),
             )
         })?;
-    let dirfd = open(
-        dir,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map_err(|err| refuse_or_io(dir, err))?;
-    let owned = openat(
-        &dirfd,
-        "write.lock",
-        OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::from_raw_mode(0o666),
-    )
-    .map_err(|err| refuse_or_io(lock_path, err))?;
+    let dirfd = open_lock_dir(dir)?;
+    let owned = open_lock_file(&dirfd, lock_path)?;
     Ok(File::from(owned))
 }
 
-fn refuse_or_io(path: &Path, err: rustix::io::Errno) -> Error {
-    if err == rustix::io::Errno::LOOP {
-        io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("refusing to write through symlink {}", path.display()),
-        )
-        .into()
-    } else {
-        io::Error::from(err).into()
+fn open_lock_dir(dir: &Path) -> Result<rustix::fd::OwnedFd, Error> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    loop {
+        match open(dir, flags, Mode::empty()) {
+            Ok(fd) => return Ok(fd),
+            Err(rustix::io::Errno::INTR) => continue,
+            // Linux returns ENOTDIR for O_DIRECTORY|O_NOFOLLOW on a symlink.
+            // macOS returns ELOOP. Both are the swapped-directory refusal.
+            Err(rustix::io::Errno::LOOP | rustix::io::Errno::NOTDIR) => {
+                return Err(symlink_refusal(dir));
+            }
+            Err(err) => return Err(io::Error::from(err).into()),
+        }
     }
+}
+
+fn open_lock_file(
+    dirfd: &rustix::fd::OwnedFd,
+    lock_path: &Path,
+) -> Result<rustix::fd::OwnedFd, Error> {
+    let flags = OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mode = Mode::from_raw_mode(0o666);
+    // macOS openat(O_CREAT) returns ENOENT when another process creates the
+    // same name in this directory. Retry; the file is there. A symlink is
+    // ELOOP and is not retried.
+    let mut attempts = 0u32;
+    loop {
+        match openat(dirfd, "write.lock", flags, mode) {
+            Ok(fd) => return Ok(fd),
+            Err(rustix::io::Errno::INTR) => continue,
+            Err(rustix::io::Errno::NOENT | rustix::io::Errno::EXIST) if attempts < 32 => {
+                attempts += 1;
+            }
+            Err(rustix::io::Errno::LOOP) => return Err(symlink_refusal(lock_path)),
+            Err(err) => return Err(io::Error::from(err).into()),
+        }
+    }
+}
+
+fn symlink_refusal(path: &Path) -> Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("refusing to write through symlink {}", path.display()),
+    )
+    .into()
 }
 
 fn is_contended(errno: rustix::io::Errno) -> bool {

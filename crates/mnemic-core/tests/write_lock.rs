@@ -224,7 +224,7 @@ fn child_increment() -> i32 {
         Ok(()) => 0,
         Err(Error::LockHeld { .. }) => exit_code(EnvelopeCode::LockHeld),
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{error:?}");
             1
         }
     }
@@ -241,7 +241,7 @@ fn child_hold() -> i32 {
         Ok(()) => 0,
         Err(Error::LockHeld { .. }) => exit_code(EnvelopeCode::LockHeld),
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{error:?}");
             1
         }
     }
@@ -255,7 +255,7 @@ fn child_crash() -> i32 {
         Ok(()) => 0,
         Err(Error::LockHeld { .. }) => exit_code(EnvelopeCode::LockHeld),
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{error:?}");
             1
         }
     }
