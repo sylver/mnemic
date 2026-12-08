@@ -1,5 +1,4 @@
-use unicode_normalization::UnicodeNormalization;
-
+use crate::fields::fold_item;
 use crate::frontmatter::{self, FrontmatterError};
 
 /// Pure frontmatter edits. Bytes in, bytes out. This type does not write files.
@@ -254,10 +253,6 @@ fn sequence_contains(value: Option<&serde_json::Value>, item: &str) -> bool {
             .any(|value| value.as_str().is_some_and(|text| fold_item(text) == wanted)),
         _ => false,
     }
-}
-
-fn fold_item(value: &str) -> String {
-    value.nfc().collect::<String>().to_lowercase()
 }
 
 /// Items of a one-line flow sequence, each slice copied as written.

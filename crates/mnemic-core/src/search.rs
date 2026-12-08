@@ -173,10 +173,11 @@ fn passes_filters(
         }
     }
     if let Some(tag) = tag {
-        let matched = note
-            .tags
-            .iter()
-            .any(|item| item == tag || item.starts_with(&format!("{tag}/")));
+        let wanted = crate::fields::fold_item(tag);
+        let matched = note.tags.iter().any(|item| {
+            let folded = crate::fields::fold_item(item);
+            folded == wanted || folded.starts_with(&format!("{wanted}/"))
+        });
         if !matched {
             return false;
         }

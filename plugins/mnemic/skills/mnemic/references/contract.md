@@ -179,7 +179,7 @@ Success is `ok: true`, `error: null`, exit 0, and `data` with `id`, `path`, `noo
 
 `mnemic search <query> [--type <type>] [--tag <tag>] [--since <date>] [--limit <n>] [--json]` scans the parsed note-file set. There is no index command and no query language. Tokens are whitespace-separated. Matching is case-insensitive Unicode lowercase with no diacritic folding. Every token must occur in the title, an alias, or the body. `-`, `"`, and `:` are literal characters.
 
-`--type` is an exact type name. `--tag` matches a `tags` entry that equals the value or starts with `<value>/`. `--since` keeps notes whose `updated` is that ISO date or datetime, inclusive. A date is midnight UTC. The default `--limit` is 20. `--limit` of zero or less and an empty query are `USAGE`, exit 2. Zero hits is `ok: true`, `hits: []`, exit 0.
+`--type` is an exact type name. `--tag` matches a `tags` entry that equals the value or starts with `<value>/`, compared case-insensitively after NFC normalization. The stored tag keeps the case that was typed. `--since` keeps notes whose `updated` is that ISO date or datetime, inclusive. A date is midnight UTC. The default `--limit` is 20. `--limit` of zero or less and an empty query are `USAGE`, exit 2. Zero hits is `ok: true`, `hits: []`, exit 0.
 
 Ranking puts a title match ahead of a body or alias match, then a higher token count, then a later `updated`, then `id` ascending. `score` is that order starting at 1. `section` is `truth` or `timeline`. Timeline is the body from a line `## Timeline` onward. `snippet` is the first matching title, alias, or line, cut at 200 characters.
 
