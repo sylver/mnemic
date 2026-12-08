@@ -81,6 +81,7 @@ pub fn init_vault(request: InitRequest<'_>) -> Result<InitReport, InitError> {
     let folders = type_folders()?;
     // Refuse a symlink append before the lock, which creates `.mnemic/`.
     plan_gitignore(&target.join(".gitignore"))?;
+    refuse_symlinked_folders(&target, &folders)?;
     let step = with_write_lock(&target, DEFAULT_LOCK_TIMEOUT, |txn| {
         if let Err(err) = classify_config(&target.join("mnemic.toml")) {
             return Ok(Step::Failed(err));
@@ -89,6 +90,9 @@ pub fn init_vault(request: InitRequest<'_>) -> Result<InitReport, InitError> {
             Ok(plan) => plan,
             Err(err) => return Ok(Step::Failed(err)),
         };
+        if let Err(err) = refuse_symlinked_folders(&target, &folders) {
+            return Ok(Step::Failed(err));
+        }
         let mut created = Vec::new();
         let mut skipped = Vec::new();
         let toml_path = target.join("mnemic.toml");
@@ -115,6 +119,9 @@ pub fn init_vault(request: InitRequest<'_>) -> Result<InitReport, InitError> {
         )?;
         for folder in &folders {
             let dir = target.join(folder);
+            if let Err(err) = refuse_symlinked_folder(&dir, folder) {
+                return Ok(Step::Failed(err));
+            }
             fs::create_dir_all(&dir)?;
             let keep = dir.join(".gitkeep");
             let rel = format!("{folder}/.gitkeep");
@@ -264,6 +271,24 @@ enum GitignorePlan {
     Create,
     Skip,
     Append(Vec<u8>),
+}
+
+fn refuse_symlinked_folders(target: &Path, folders: &[String]) -> Result<(), InitError> {
+    for folder in folders {
+        refuse_symlinked_folder(&target.join(folder), folder)?;
+    }
+    Ok(())
+}
+
+fn refuse_symlinked_folder(dir: &Path, folder: &str) -> Result<(), InitError> {
+    match fs::symlink_metadata(dir) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(InitError::Io(format!(
+            "refusing to write through symlinked {folder}"
+        ))),
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(io_err(err)),
+    }
 }
 
 fn plan_gitignore(path: &Path) -> Result<GitignorePlan, InitError> {

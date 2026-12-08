@@ -481,6 +481,46 @@ fn symlinked_gitignore_with_mnemic_line_is_skipped_unchanged() {
 
 #[cfg(unix)]
 #[test]
+fn symlinked_scaffold_folder_writes_nothing_through_the_link() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempfile::tempdir().expect("temp");
+    let outside = tempfile::tempdir().expect("outside");
+    let inbox = dir.path().join("inbox");
+    symlink(outside.path(), &inbox).expect("symlink");
+    let output = run(
+        dir.path(),
+        &[
+            "init",
+            "--as",
+            "me",
+            "--vault",
+            &dir.path().display().to_string(),
+            "--json",
+        ],
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let body = json_value(&output);
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "IO");
+    assert!(fs::read_dir(outside.path())
+        .expect("outside")
+        .next()
+        .is_none());
+    assert!(inbox
+        .symlink_metadata()
+        .expect("meta")
+        .file_type()
+        .is_symlink());
+}
+
+#[cfg(unix)]
+#[test]
 fn dangling_gitkeep_is_skipped() {
     use std::os::unix::fs::symlink;
 
