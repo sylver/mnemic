@@ -3,7 +3,7 @@ mod common;
 use serde_json::Value;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{symlink, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
@@ -229,6 +229,59 @@ fn b7_clear_is_idempotent_and_b7b_creates_nothing() {
     assert_eq!(cleared.status.code(), Some(0), "{}", stderr(&cleared));
     assert_eq!(json_of(&cleared)["data"]["changed"], false);
     assert!(!empty.path().join("mnemic").exists());
+}
+
+#[test]
+fn clear_succeeds_when_the_cwd_vault_config_is_broken() {
+    let config = tempfile::tempdir().expect("config");
+    let vault = tempfile::tempdir().expect("vault");
+    init_vault(vault.path(), config.path());
+    let bound = output(
+        vault.path(),
+        &["use", &vault.path().display().to_string(), "--json"],
+        config.path(),
+    );
+    assert_eq!(bound.status.code(), Some(0), "{}", stderr(&bound));
+    fs::write(vault.path().join("mnemic.toml"), "not toml {{\n").unwrap();
+    let cleared = output(vault.path(), &["use", "--clear", "--json"], config.path());
+    assert_eq!(cleared.status.code(), Some(0), "{}", stderr(&cleared));
+    let body = json_of(&cleared);
+    assert_eq!(body["ok"], true);
+    assert!(body["error"].is_null());
+    assert_eq!(body["data"]["changed"], true);
+    assert!(body["data"]["default"].is_null());
+    assert!(body["data"]["vault"].is_null());
+    assert!(body["data"]["source"].is_null());
+    assert_eq!(fs::read_to_string(config_file(config.path())).unwrap(), "");
+}
+
+#[test]
+fn clear_fails_when_the_user_config_directory_is_not_writable() {
+    let config = tempfile::tempdir().expect("config");
+    let vault = tempfile::tempdir().expect("vault");
+    let outside = tempfile::tempdir().expect("outside");
+    init_vault(vault.path(), config.path());
+    let canonical = vault.path().canonicalize().unwrap().display().to_string();
+    let bound = output(
+        outside.path(),
+        &["use", &canonical, "--json"],
+        config.path(),
+    );
+    assert_eq!(bound.status.code(), Some(0), "{}", stderr(&bound));
+    let config_dir = config.path().join("mnemic");
+    let mut locked = fs::metadata(&config_dir).unwrap().permissions();
+    locked.set_mode(0o555);
+    fs::set_permissions(&config_dir, locked).unwrap();
+    let cleared = output(outside.path(), &["use", "--clear", "--json"], config.path());
+    let mut restored = fs::metadata(&config_dir).unwrap().permissions();
+    restored.set_mode(0o755);
+    fs::set_permissions(&config_dir, restored).unwrap();
+    assert_eq!(cleared.status.code(), Some(1), "{}", stderr(&cleared));
+    assert_eq!(json_of(&cleared)["error"]["code"], "IO");
+    assert_eq!(
+        fs::read_to_string(config_file(config.path())).unwrap(),
+        format!("vault = \"{canonical}\"\n")
+    );
 }
 
 #[test]

@@ -69,6 +69,38 @@ fn links_lists_broken_wikilink_and_exits_zero() {
 }
 
 #[test]
+fn absolute_parent_component_that_does_not_exist_is_outside_vault() {
+    let root = Path::new(&vault()).canonicalize().expect("vault root");
+    let query = root.join("../outside/nope.md");
+    assert!(!query.exists());
+    let output = run(&[
+        "get",
+        &query.display().to_string(),
+        "--json",
+        "--vault",
+        &vault(),
+    ]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert_eq!(json_of(&output)["error"]["code"], "OUTSIDE_VAULT");
+}
+
+#[test]
+fn absolute_missing_note_inside_the_vault_is_not_found() {
+    let root = Path::new(&vault()).canonicalize().expect("vault root");
+    let missing = root.join("notes/does-not-exist.md");
+    assert!(!missing.exists());
+    let output = run(&[
+        "get",
+        &missing.display().to_string(),
+        "--json",
+        "--vault",
+        &vault(),
+    ]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert_eq!(json_of(&output)["error"]["code"], "NOT_FOUND");
+}
+
+#[test]
 fn get_missing_id_and_slug_are_not_found() {
     let vault = vault();
     for query in ["01ARZ3NDEKTSV4RRFFQ69G5FZZ", "no-such-slug"] {

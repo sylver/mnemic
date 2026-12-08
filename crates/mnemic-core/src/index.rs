@@ -759,6 +759,12 @@ fn confine_user_path(root: &Path, query: &str) -> Result<String, ResolveError> {
             Ok((canon_root, canon)) => Ok(rel_of(&canon_root, &canon)),
             Err(crate::vault::ConfineError::Outside(_)) => Err(ResolveError::Outside),
             Err(crate::vault::ConfineError::Io(_)) => {
+                if path
+                    .components()
+                    .any(|component| matches!(component, Component::ParentDir))
+                {
+                    return Err(ResolveError::Outside);
+                }
                 let canon_root = fs::canonicalize(root).map_err(|_| ResolveError::Outside)?;
                 if path.starts_with(&canon_root) {
                     Ok(rel_of(&canon_root, path))
