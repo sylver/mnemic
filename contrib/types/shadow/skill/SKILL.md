@@ -15,7 +15,7 @@ One mode per run. The modes are install, create, refresh, and consult. End every
 
 ## Install
 
-Copy `contrib/types/shadow/shadow.toml` into `<vault>/types/shadow.toml` when missing. Leave the vault file when the bytes match. Never overwrite a file that differs. Report that path instead. Commit the copied file with the vault. `mnemic init` never copies from `contrib/`. The mnemic binary never reads that folder and has no command for this copy.
+Run `mnemic type add shadow` when the vault should gain the shadow type: the declaration, the skill snapshot, and the provenance file, under the write lock. A file that already matches is left in place. A file that differs stops the install until that file is deleted. Usage is `mnemic type add --help`.
 
 ## Create
 

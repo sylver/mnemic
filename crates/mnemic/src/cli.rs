@@ -200,4 +200,18 @@ pub enum TypeCommand {
             An unreadable or malformed package.toml is an invalid row, not a fatal error. \
             VAULT_NOT_FOUND, USAGE, and IO are fatal.")]
     List,
+    /// Install an official type into the vault.
+    #[command(long_about = "Install an embedded official type into the vault.\n\n\
+            The name matches [a-z0-9][a-z0-9_-]*. Any other argument is a git source, \
+            which is not supported yet.\n\n\
+            Holds the write lock. Plans types/<name>.toml, types/<name>/skill/**, and \
+            types/<name>/package.toml. Writes a missing file, leaves an identical file, \
+            and refuses a different file. Any refusal writes nothing.\n\n\
+            A declaration that already equals the embedded file and has no package.toml \
+            is adopted. Skill files are written, then the declaration, then package.toml.\n\n\
+            --json prints the envelope. --vault <dir> selects the vault.")]
+    Add {
+        /// Official type name. Any other argument is a git source, which is not supported yet.
+        name: String,
+    },
 }

@@ -42,6 +42,10 @@ types/<name>/skill/**
 
 The pack rules do not change. A directory under `types/` is still skipped. A `*.md` file directly under `types/` is still `INVALID_PACK`. Skill text under `types/<name>/` is not a note, so it is not checked, indexed, or searched.
 
+## Addendum
+
+`mnemic type add` plans every installed path under the write lock before it creates a directory or writes a byte. A differing file refuses the whole add. Accepted writes use `WriteTxn::atomic_write` in a fixed order: skill files, then `types/<name>.toml`, then `types/<name>/package.toml`. `package.toml` is last, so a crash cannot record a hash for a file that was not written. A later `type add` of the same official type treats matching bytes as unchanged and writes only what is still missing, which finishes an interrupted install. An install that already matches writes nothing and exits 0.
+
 ## Consequences
 
 `type add`, `type update`, and `mnemic skill <type>` can share this layout and this provenance file. `list` can report official types with no network and no write. A git source is stored and read back; comparing it to an upstream repository waits until that command exists. `check` still does not report package status.

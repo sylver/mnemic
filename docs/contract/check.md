@@ -39,6 +39,7 @@ Fatal codes use `ok: false`, `data: null`, and `error.code` set to the fatal cod
 | `ALIAS_NOT_UNIQUE` | 2 |
 | `RAW_IMMUTABLE` | 2 |
 | `ENTRY_IMMUTABLE` | 2 |
+| `INVALID_PACKAGE` | 2 |
 
 `LOCK_HELD` is exit 75 when `check --fix` waits out the lock timeout. `check` without `--fix` does not take the vault lock.
 
@@ -154,6 +155,20 @@ Success is `ok: true`, `error: null`, exit 0, and `data` with `vault`, `source`,
 Success is `ok: true`, `error: null`, exit 0, and `data.types[]` sorted by name. Each row has `name`, `status` (`available`, `unmanaged`, `up-to-date`, `outdated`, `edited`, `invalid`), `source` (`{kind: "official", mnemic_version}` or `{kind: "git", url, path, ref}`, null for `unmanaged`), `commit` (null for official), `has_skill`, `upstream` (`same`, `newer`, `unknown`; absent for `available` and `unmanaged`), `adoptable` (`unmanaged` rows only), `edited_files[]` (`path`, `change`: `modified`, `missing`, `added`), and `message` (`invalid` rows only). Core built-in types are not listed. A built-in name overlaid by `types/<name>.toml` is `unmanaged`.
 
 An unreadable or malformed `package.toml` is a row with status `invalid`, not a fatal error. `VAULT_NOT_FOUND`, `USAGE`, and `IO` are fatal. The pack failing to load is `CHECK_FAILED` with `INVALID_PACK`, the same shape `check` uses.
+
+## `mnemic type add`
+
+`mnemic type add <name> [--json] [--vault <dir>]` installs one embedded official type. `<name>` matches `[a-z0-9][a-z0-9_-]*`. Any other argument is `USAGE` with the message `git sources are not supported yet`.
+
+The command holds the write lock, resolves the vault pack, and plans `types/<name>.toml`, `types/<name>/skill/**`, and `types/<name>/package.toml`. A missing file is `written`. An identical file is `unchanged`. A different file is a conflict. Any conflict is `DEST_EXISTS` and writes nothing, including no new directory. The plan is checked by loading the pack with the new declaration in place. A pack that would not load, including a `folder` already claimed by another type, is `INVALID_PACKAGE` and writes nothing. Files are then written skill files first, then the declaration, then `package.toml`. A crash before `package.toml` is finished by a later run of the same command. An identical install exits 0 with `changed` false.
+
+A `types/<name>.toml` that equals the embedded declaration and has no `package.toml` is adopted: `adopted` is true, the declaration is `unchanged`, and the other files are `written`.
+
+`package.toml` records `source.kind` `official`, `mnemic_version`, and a sha256 for every installed file except itself.
+
+Success is `ok: true`, `error: null`, exit 0, and `data` with `name`, `source` (`{kind: "official", mnemic_version}`), `changed`, `adopted`, `has_skill`, `provenance` (`written` or `unchanged`), and `files[]` (`path`, `action`: `written` or `unchanged`).
+
+`NOT_FOUND` means no embedded type has that name. `error.details.available` lists the names. `DEST_EXISTS` lists `error.details.paths`. The message names the file to delete or, when the type is managed, `type update`. `INVALID_PACKAGE` has `error.details.name` and `error.details.reason`. `OUTSIDE_VAULT` means `types` or `types/<name>` is a symlink or leaves the vault. Those codes exit 2. `LOCK_HELD` exits 75. `VAULT_NOT_FOUND` exits 2. `IO` exits 1.
 
 ## `mnemic skill`
 
