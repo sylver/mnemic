@@ -8,6 +8,7 @@
 | [0004](0004-templates-and-vault-overlays.md) | Body templates and whole-replace vault overlays | Accepted. Template half superseded by 0016 |
 | [0016](0016-one-file-per-custom-type.md) | One file per custom type | Accepted |
 | [0017](0017-entry-types.md) | A type can own a directory | Accepted |
+| [0018](0018-custom-type-packages.md) | Custom type packages and provenance | Accepted |
 | [0005](0005-init-scaffold.md) | Init scaffolds one directory and leaves existing files | Accepted |
 | [0006](0006-vault-index.md) | One vault index and one resolver | Accepted. Entry notes stay out of the slug index by [0017](0017-entry-types.md) |
 | [0007](0007-timeline-log.md) | Timeline lines are appended under one lock | Accepted |

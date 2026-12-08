@@ -1,6 +1,6 @@
 # Optional types
 
-Types in this tree are not part of the compiled pack. `mnemic init` never copies them. The mnemic binary never reads this folder.
+Types in this tree are not part of the compiled pack. `mnemic init` never copies them. The mnemic binary embeds each package in this folder and reports it from `mnemic type list`.
 
 A vault opts in by the copy rule. Copy `contrib/types/<name>/<name>.toml` into `<vault>/types/` when that file is missing. Leave the vault file when its bytes match the shipped file. Never overwrite a file that differs. Report that path instead. Commit the copy with the vault.
 

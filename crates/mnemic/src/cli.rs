@@ -162,6 +162,20 @@ pub enum Command {
         #[arg(long, help = JSON_HELP)]
         json: bool,
     },
+    /// List custom types and their status.
+    #[command(long_about = "List custom types and their status.\n\n\
+            This command is read-only. It does not take the write lock and it does not write the vault.\n\n\
+            `list` prints one row per custom type, sorted by name. Core built-in types are omitted. \
+            A built-in name overlaid by types/<name>.toml is unmanaged.\n\n\
+            Status is one of: available, unmanaged, up-to-date, outdated, edited, invalid.")]
+    Type {
+        #[arg(long, global = true, help = JSON_HELP)]
+        json: bool,
+        #[arg(long, global = true, help = VAULT_HELP)]
+        vault: Option<PathBuf>,
+        #[command(subcommand)]
+        command: TypeCommand,
+    },
     /// Print the embedded agent skill, or one reference file. Works outside a vault. --reference contract prints the generated contract. --reference types prints the core types.
     Skill {
         /// Reference to print: `contract` (generated contract) or `types` (core types). Omit to print SKILL.md. Works outside a vault.
@@ -170,4 +184,20 @@ pub enum Command {
         #[arg(long, help = JSON_HELP)]
         json: bool,
     },
+}
+
+#[derive(Subcommand)]
+pub enum TypeCommand {
+    /// List each custom type and its status.
+    #[command(long_about = "List each custom type and its status.\n\n\
+            Read-only. Does not take the write lock and does not write the vault.\n\n\
+            --json prints the envelope. --vault <dir> selects the vault. Without --vault, \
+            resolution is the current directory, then parents, then the use default.\n\n\
+            Each row has name, status, source, commit, and has_skill. status is available, \
+            unmanaged, up-to-date, outdated, edited, or invalid. upstream is same, newer, or \
+            unknown on installed rows. adoptable is present for unmanaged rows. edited_files \
+            lists path and change (modified, missing, added). message is present for invalid rows.\n\n\
+            An unreadable or malformed package.toml is an invalid row, not a fatal error. \
+            VAULT_NOT_FOUND, USAGE, and IO are fatal.")]
+    List,
 }

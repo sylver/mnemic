@@ -15,6 +15,7 @@ mod log;
 mod mv;
 mod new;
 mod pack;
+mod package;
 mod read;
 mod search;
 mod set;
@@ -40,6 +41,12 @@ pub use new::{create_note, slugify, NewData, NewError, NewRequest, NewResult, Ne
 pub use pack::{
     core_pack, load_overlay_dir, load_pack, resolve_pack, EntryRules, FieldDef, FieldKind, Pack,
     PackError, TypeDef,
+};
+pub use package::{
+    classify, is_type_name, list_types, parse_provenance, read_package, render_provenance,
+    sha256_hex, EmbeddedFile, FileChange, ListError, Package, PackageBody, PackageEntry,
+    PackageError, PackageFile, Provenance, ProvenanceFile, ProvenanceSource, RowSource, TypeRow,
+    TypeStatus, Upstream, VaultFile, VaultSnapshot,
 };
 pub use read::{read_note, Candidate, NoteView, ReadError};
 pub use search::{

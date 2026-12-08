@@ -89,6 +89,7 @@ On another machine, clone your vault repository and run `mnemic` inside it. From
 - `set`: Set declared frontmatter fields on a note
 - `mv`: Move or rename a note and rewrite incoming wikilinks unless --no-rewrite
 - `use`: Show or set the default vault
+- `type list`: List each custom type and its status
 - `skill`: Print the embedded agent skill, or one reference file. Works outside a vault. --reference contract prints the generated contract. --reference types prints the core types
 <!-- mnemic-readme:end -->
 
