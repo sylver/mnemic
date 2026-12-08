@@ -528,8 +528,8 @@ fn render_note(note: &Rendered<'_>) -> Result<String, NewError> {
         "---\nid: {id}\ntype: {type_name}\nschema_version: {schema_version}\ntitle: {}\ncreated: {stamp}\nupdated: {stamp}\ncreated_by: {}\nstatus: active\n",
         yaml_string(note.title),
         yaml_string(note.actor),
-        id = note.id,
-        type_name = note.type_name,
+        id = yaml_string(note.id),
+        type_name = yaml_string(note.type_name),
         schema_version = note.schema_version,
         stamp = note.stamp,
     );
@@ -561,7 +561,9 @@ fn render_note(note: &Rendered<'_>) -> Result<String, NewError> {
     Ok(text)
 }
 
-fn yaml_string(value: &str) -> String {
+/// Double-quoted YAML scalar. `id` and `type` use this so a digit-only ULID
+/// or a type name such as `true`, `null`, or `1` reads back as the same string.
+pub(crate) fn yaml_string(value: &str) -> String {
     let mut out = String::from("\"");
     for ch in value.chars() {
         match ch {

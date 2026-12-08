@@ -427,6 +427,67 @@ fn injected_clock_and_ulid_are_stable() {
 }
 
 #[test]
+fn quoted_id_and_yaml_type_names_round_trip() {
+    let dir = init_vault(true);
+    fs::create_dir_all(dir.path().join("types")).unwrap();
+    for (name, folder) in [("true", "flags"), ("null", "nulls"), ("1", "ones")] {
+        fs::write(
+            dir.path().join(format!("types/{name}.toml")),
+            format!(
+                "schema_version = 1\nfolder = \"{folder}\"\ntimeline = false\ntemplate = \"Body.\\n\"\n\n[state]\nvalues = [\"open\"]\n\n[[field]]\nname = \"note\"\ntype = \"string\"\nrequired = false\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    let id = "01234567890123456789012345";
+    let created = run(
+        dir.path(),
+        &["new", "note", "Digits", "--id", id, "--as", "me", "--json"],
+    );
+    assert_eq!(created.status.code(), Some(0), "{}", stderr(&created));
+    assert_eq!(json_value(&created)["data"]["id"], id);
+    let got = run(dir.path(), &["get", id, "--json"]);
+    assert_eq!(got.status.code(), Some(0), "{}", stderr(&got));
+    let note = json_value(&got);
+    assert_eq!(note["data"]["id"], id);
+    assert_eq!(note["data"]["type"], "note");
+
+    for name in ["true", "null", "1"] {
+        let created = run(
+            dir.path(),
+            &[
+                "new",
+                name,
+                &format!("Hello {name}"),
+                "--as",
+                "me",
+                "--json",
+            ],
+        );
+        assert_eq!(
+            created.status.code(),
+            Some(0),
+            "{name} {}{}",
+            stderr(&created),
+            String::from_utf8_lossy(&created.stdout)
+        );
+        let slug = json_value(&created)["data"]["path"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let got = run(dir.path(), &["get", &slug, "--json"]);
+        assert_eq!(got.status.code(), Some(0), "{}", stderr(&got));
+        assert_eq!(json_value(&got)["data"]["type"], name);
+    }
+
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
+    assert_eq!(json_value(&check)["ok"], true);
+    assert_eq!(json_value(&check)["data"]["errors"], serde_json::json!([]));
+}
+
+#[test]
 fn note_lands_in_inbox() {
     let dir = init_vault(true);
     let output = run(dir.path(), &["new", "note", "Scratch", "--json"]);

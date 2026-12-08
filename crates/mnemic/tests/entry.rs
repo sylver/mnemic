@@ -332,5 +332,5 @@ fn check_fix_derives_the_entry_type_from_the_folder() {
         "{fixed:?}"
     );
     let text = fs::read_to_string(&note).expect("read");
-    assert!(text.contains("type: dossier"), "{text}");
+    assert!(text.contains("type: \"dossier\""), "{text}");
 }

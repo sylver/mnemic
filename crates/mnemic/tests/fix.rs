@@ -111,9 +111,9 @@ fn fix_type_uses_the_top_level_folder() {
     let stdout = library_fix(dir.path());
     insta::assert_snapshot!(stdout);
     let nested = fs::read_to_string(dir.path().join("people/friends/nested.md")).unwrap();
-    assert!(nested.contains("type: person\n"));
+    assert!(nested.contains("type: \"person\"\n"));
     let note = fs::read_to_string(dir.path().join("notes/scratch.md")).unwrap();
-    assert!(note.contains("type: note\n"));
+    assert!(note.contains("type: \"note\"\n"));
     assert!(note.contains("id: 01ARZ3NDEKTSV4RRFFQ69G5FB3\n"));
     let again = fs::read(dir.path().join("people/ada.md")).unwrap();
     library_fix(dir.path());
@@ -180,7 +180,7 @@ fn fix_keeps_a_leading_bom_and_inserts_inside_the_existing_block() {
     let text = String::from_utf8(edited).unwrap();
     assert_eq!(without_minted_lines(&text).as_bytes(), original);
     assert!(text.contains("title: Kept\n"));
-    assert!(text.contains("type: note\n"));
+    assert!(text.contains("type: \"note\"\n"));
     assert_eq!(text.matches("\n---\n").count(), 1);
 }
 
@@ -191,7 +191,7 @@ fn fix_fills_a_closed_empty_fence_and_leaves_the_body() {
         let edited = fix_twice(dir.path(), "inbox/empty.md");
         let text = String::from_utf8(edited).unwrap();
         assert_eq!(without_minted_lines(&text), source);
-        assert!(text.contains("type: note\n"));
+        assert!(text.contains("type: \"note\"\n"));
         assert!(text.ends_with("Body stays.\n"));
     }
 }
@@ -219,7 +219,7 @@ fn fix_no_frontmatter_creates_a_minimal_block_and_keeps_the_body() {
     assert!(edited.ends_with(&original));
     let text = String::from_utf8(edited).unwrap();
     assert!(text.starts_with("---\n"));
-    assert!(text.contains("type: note\n"));
+    assert!(text.contains("type: \"note\"\n"));
     assert!(!text.contains("title:"));
     assert!(!text.contains("updated:"));
     assert!(!text.contains("status:"));
@@ -299,6 +299,98 @@ fn a_held_lock_is_lock_held_and_writes_nothing() {
         fs::read(dir.path().join("people/quoted.md")).unwrap(),
         original
     );
+}
+
+const YAML_TYPE: &str = "schema_version = 1\nfolder = \"flags\"\ntimeline = false\ntemplate = \"Body.\\n\"\n\n[state]\nvalues = [\"open\"]\n\n[[field]]\nname = \"note\"\ntype = \"string\"\nrequired = false\n";
+
+#[test]
+fn bare_type_true_stays_and_check_still_reports_it() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("mnemic.toml"),
+        "schema_version = 1\nactor = \"sylver\"\n",
+    )
+    .unwrap();
+    fs::create_dir_all(dir.path().join("types")).unwrap();
+    fs::write(dir.path().join("types/true.toml"), YAML_TYPE).unwrap();
+    let note = "---\nid: 01ARZ3NDEKTSV4RRFFQ69G5FAV\ntype: true\nschema_version: 1\ntitle: Hello\ncreated: 2026-11-23T00:00:00Z\nupdated: 2026-11-23T00:00:00Z\ncreated_by: sylver\nstatus: active\n---\n\nHello.\n";
+    fs::create_dir_all(dir.path().join("flags")).unwrap();
+    let path = dir.path().join("flags/hello.md");
+    fs::write(&path, note).unwrap();
+    let output = run(dir.path(), &["check", "--json"]);
+    assert_ne!(output.status.code(), Some(0));
+    let body = json_of(&output);
+    assert_eq!(body["ok"], false);
+    let errors = body["data"]["errors"].to_string();
+    assert!(errors.contains("BAD_FRONTMATTER"), "{errors}");
+    assert!(
+        errors.contains("type must be a non-empty string"),
+        "{errors}"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), note);
+}
+
+#[test]
+fn fix_quotes_id_and_type_derived_for_a_yaml_type_name() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("mnemic.toml"),
+        "schema_version = 1\nactor = \"sylver\"\n",
+    )
+    .unwrap();
+    fs::create_dir_all(dir.path().join("types")).unwrap();
+    fs::write(dir.path().join("types/true.toml"), YAML_TYPE).unwrap();
+    fs::create_dir_all(dir.path().join("flags")).unwrap();
+    fs::write(dir.path().join("flags/raw.md"), "Just text.\n").unwrap();
+    let ready = "---\nschema_version: 1\ntitle: Ready\ncreated: 2026-11-23T00:00:00Z\nupdated: 2026-11-23T00:00:00Z\ncreated_by: sylver\nstatus: active\n---\n\nReady.\n";
+    fs::write(dir.path().join("flags/ready.md"), ready).unwrap();
+
+    let fixed = run(dir.path(), &["check", "--fix", "--json"]);
+    assert_eq!(
+        fixed.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&fixed.stdout)
+    );
+    let raw = fs::read_to_string(dir.path().join("flags/raw.md")).unwrap();
+    assert!(raw.contains("type: \"true\"\n"), "{raw}");
+    assert!(raw.ends_with("Just text.\n"));
+    let id = raw
+        .lines()
+        .find_map(|line| line.strip_prefix("id: ").map(str::trim))
+        .unwrap()
+        .trim_matches('"')
+        .to_string();
+    let got = run(dir.path(), &["get", &id, "--json"]);
+    assert_eq!(
+        got.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&got.stderr)
+    );
+    assert_eq!(json_of(&got)["data"]["type"], "true");
+    assert_eq!(json_of(&got)["data"]["id"], id);
+
+    let ready_text = fs::read_to_string(dir.path().join("flags/ready.md")).unwrap();
+    assert!(ready_text.contains("type: \"true\"\n"), "{ready_text}");
+    let ready_id = ready_text
+        .lines()
+        .find_map(|line| line.strip_prefix("id: ").map(str::trim))
+        .unwrap()
+        .trim_matches('"')
+        .to_string();
+    let got_ready = run(dir.path(), &["get", &ready_id, "--json"]);
+    assert_eq!(got_ready.status.code(), Some(0));
+    assert_eq!(json_of(&got_ready)["data"]["type"], "true");
+
+    let check = run(dir.path(), &["check", "--json"]);
+    let body = json_of(&check);
+    let errors = body["data"]["errors"].as_array().unwrap();
+    assert!(errors.iter().all(|item| item["path"] == "flags/raw.md"));
+    assert!(errors.iter().all(|item| item["code"] == "MISSING_FIELD"));
+    assert!(!errors
+        .iter()
+        .any(|item| item["code"] == "BAD_ID" || item["code"] == "BAD_FRONTMATTER"));
 }
 
 #[test]
