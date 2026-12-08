@@ -1,12 +1,11 @@
 use std::cell::RefCell;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Seek, SeekFrom, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rustix::fs::{flock, FlockOperation};
+use rustix::fs::{flock, open, openat, FlockOperation, Mode, OFlags};
 
 use crate::Error;
 
@@ -93,23 +92,7 @@ fn refuse_symlink(path: &Path) -> Result<(), Error> {
 }
 
 pub(crate) fn acquire(lock_path: &Path, timeout: Duration) -> Result<LockGuard, Error> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-        .open(lock_path)
-        .map_err(|err| {
-            if err.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) {
-                io::Error::new(
-                    io::ErrorKind::InvalidInput,
-                    format!("refusing to write through symlink {}", lock_path.display()),
-                )
-            } else {
-                err
-            }
-        })?;
+    let mut file = open_lock(lock_path)?;
 
     let deadline = Instant::now() + timeout;
     let mut backoff = INITIAL_BACKOFF;
@@ -131,6 +114,44 @@ pub(crate) fn acquire(lock_path: &Path, timeout: Duration) -> Result<LockGuard, 
             }
             Err(errno) => return Err(io::Error::from(errno).into()),
         }
+    }
+}
+
+fn open_lock(lock_path: &Path) -> Result<File, Error> {
+    let dir = lock_path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("lock path has no parent: {}", lock_path.display()),
+            )
+        })?;
+    let dirfd = open(
+        dir,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(|err| refuse_or_io(dir, err))?;
+    let owned = openat(
+        &dirfd,
+        "write.lock",
+        OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o666),
+    )
+    .map_err(|err| refuse_or_io(lock_path, err))?;
+    Ok(File::from(owned))
+}
+
+fn refuse_or_io(path: &Path, err: rustix::io::Errno) -> Error {
+    if err == rustix::io::Errno::LOOP {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("refusing to write through symlink {}", path.display()),
+        )
+        .into()
+    } else {
+        io::Error::from(err).into()
     }
 }
 
