@@ -206,7 +206,7 @@ pub enum Command {
 
 #[derive(Subcommand)]
 pub enum TypeCommand {
-    /// List each custom type and its status.
+    /// List each custom type and its status, including --remote.
     #[command(long_about = "List each custom type and its status.\n\n\
             Read-only. Does not take the write lock and does not write the vault.\n\n\
             --json prints the envelope. --vault <dir> selects the vault. Without --vault, \
@@ -214,10 +214,19 @@ pub enum TypeCommand {
             Each row has name, status, source, commit, and has_skill. status is available, \
             unmanaged, up-to-date, outdated, edited, or invalid. upstream is same, newer, or \
             unknown on installed rows. adoptable is present for unmanaged rows. edited_files \
-            lists path and change (modified, missing, added). message is present for invalid rows.\n\n\
+            lists path and change (modified, missing, added). message is present for invalid \
+            rows, and for a git row whose remote comparison failed.\n\n\
+            --remote fetches each git-sourced type at depth 1 and compares file hashes with \
+            the recorded ones. A 40-hex ref is pinned and is not fetched. One fetch failure \
+            sets that row to upstream unknown and still prints the other rows. Official rows \
+            stay offline.\n\n\
             An unreadable or malformed package.toml is an invalid row, not a fatal error. \
             VAULT_NOT_FOUND, USAGE, and IO are fatal.")]
-    List,
+    List {
+        /// Compare git-sourced types with their recorded upstream.
+        #[arg(long)]
+        remote: bool,
+    },
     /// Install an official type, or a git package (--path, --ref, --trust).
     #[command(
         long_about = "Install an official type, or a package from a git repository.\n\n\
@@ -251,6 +260,32 @@ pub enum TypeCommand {
         #[arg(long, value_name = "subdir")]
         path: Option<String>,
         /// Install the git source. Without this flag the command writes nothing.
+        #[arg(long)]
+        trust: bool,
+    },
+    /// Refresh one installed type from its recorded source.
+    #[command(
+        long_about = "Refresh one installed type from the source package.toml records.\n\n\
+            The recorded url, path, ref, and official version are not changed. A git ref of \
+            40 hex stays that commit and is not fetched. Any other git ref is fetched at \
+            depth 1. Official types are read from the embedded package.\n\n\
+            A git source needs --trust on every update. Without it nothing is written. \
+            --trust on an official type is accepted and has no effect.\n\n\
+            A recorded file that differs or is missing, or an unrecorded file under skill/, \
+            is LOCAL_EDITS and nothing is written. --force overwrites those edits, rewrites \
+            missing files, and removes unrecorded files under skill/. Files the new package \
+            dropped are removed when they were recorded and unedited, or with --force.\n\n\
+            The pack is checked before any write. A refusal writes nothing. Run mnemic check \
+            after an update. --json prints the envelope. --vault <dir> selects the vault."
+    )]
+    Update {
+        /// Installed type name.
+        #[arg(value_name = "name")]
+        name: String,
+        /// Overwrite local edits and remove unrecorded skill files.
+        #[arg(long)]
+        force: bool,
+        /// Accept the git source's new text. Required for every git update.
         #[arg(long)]
         trust: bool,
     },

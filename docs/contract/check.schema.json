@@ -91,7 +91,8 @@
         "RAW_IMMUTABLE",
         "ENTRY_IMMUTABLE",
         "INVALID_PACKAGE",
-        "TRUST_REQUIRED"
+        "TRUST_REQUIRED",
+        "LOCAL_EDITS"
       ]
     },
     "ErrorObject": {

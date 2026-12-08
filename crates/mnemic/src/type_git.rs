@@ -13,6 +13,87 @@ use mnemic_core::{
     PackageBody, PackageEntry, ProvenanceSource,
 };
 
+/// Fill `upstream` for git rows. One fetch failure stays on that row.
+pub fn apply_remote(root: &std::path::Path, rows: &mut [mnemic_core::TypeRow]) {
+    for row in rows.iter_mut() {
+        let Some(mnemic_core::RowSource::Git { url, path, git_ref }) = row.source.clone() else {
+            continue;
+        };
+        if row.status == mnemic_core::TypeStatus::Invalid {
+            continue;
+        }
+        if mnemic_core::pinned_git_ref(git_ref.as_deref()) {
+            row.upstream = Some(mnemic_core::Upstream::Same);
+            continue;
+        }
+        let fetch_ref = git_ref.clone().unwrap_or_else(|| "HEAD".to_string());
+        let fetched = match git_fetch::fetch_package(&url, &fetch_ref, &path, root) {
+            Ok(fetched) => fetched,
+            Err(err) => {
+                row.upstream = Some(mnemic_core::Upstream::Unknown);
+                row.message = Some(remote_message(err));
+                continue;
+            }
+        };
+        let entries: Vec<PackageEntry<'_>> = fetched
+            .entries
+            .iter()
+            .map(|entry| PackageEntry {
+                path: entry.path.as_str(),
+                body: match &entry.body {
+                    FetchedBody::File(bytes) => PackageBody::File(bytes),
+                    FetchedBody::NotAFile => PackageBody::NotAFile,
+                },
+            })
+            .collect();
+        let package = match mnemic_core::read_package(&entries) {
+            Ok(package) => package,
+            Err(err) => {
+                row.upstream = Some(mnemic_core::Upstream::Unknown);
+                row.message = Some(err.to_string());
+                continue;
+            }
+        };
+        let recorded = match mnemic_core::read_installed(root, &row.name) {
+            Ok(mnemic_core::Installed::Managed(recorded)) => recorded,
+            Ok(_) => {
+                row.upstream = Some(mnemic_core::Upstream::Unknown);
+                row.message = Some(format!("{} has no package.toml", row.name));
+                continue;
+            }
+            Err(err) => {
+                row.upstream = Some(mnemic_core::Upstream::Unknown);
+                row.message = Some(err.to_string());
+                continue;
+            }
+        };
+        if mnemic_core::git_matches_recorded(&row.name, &recorded.files, &package) {
+            row.upstream = Some(mnemic_core::Upstream::Same);
+            if row.status == mnemic_core::TypeStatus::Outdated {
+                row.status = mnemic_core::TypeStatus::UpToDate;
+            }
+        } else {
+            row.upstream = Some(mnemic_core::Upstream::Newer);
+            if row.status == mnemic_core::TypeStatus::UpToDate {
+                row.status = mnemic_core::TypeStatus::Outdated;
+            }
+        }
+    }
+}
+
+fn remote_message(err: FetchError) -> String {
+    match err {
+        FetchError::NotInstalled => "git is not on PATH".to_string(),
+        FetchError::NoRef { stderr } | FetchError::Failed { stderr } => {
+            if stderr.is_empty() {
+                "git fetch failed".to_string()
+            } else {
+                stderr
+            }
+        }
+    }
+}
+
 pub fn add_git(source: GitSource, json_output: bool, vault: Option<PathBuf>) -> ExitCode {
     let root = match crate::open_command(vault.as_deref(), true, json_output) {
         Ok(vault) => vault.root,
@@ -71,7 +152,16 @@ pub fn add_git(source: GitSource, json_output: bool, vault: Option<PathBuf>) -> 
         commit: fetched.commit.clone(),
     };
     if !source.trust {
-        return trust_required(json_output, &package, &provenance);
+        let files: Vec<(String, usize)> = package
+            .files
+            .iter()
+            .map(|file| (file.path.to_string(), file.bytes.len()))
+            .collect();
+        let has_skill = package
+            .files
+            .iter()
+            .any(|file| file.path.starts_with("skill/"));
+        return trust_required(json_output, &package.name, has_skill, &files, &provenance);
     }
     match mnemic_core::add_package(
         &root,
@@ -105,9 +195,11 @@ fn missing_declaration(err: &mnemic_core::PackageError) -> bool {
     text.starts_with(".:") && text.contains("exactly one top-level")
 }
 
-fn trust_required(
+pub(crate) fn trust_required(
     json_output: bool,
-    package: &mnemic_core::Package<'_>,
+    name: &str,
+    has_skill: bool,
+    files: &[(String, usize)],
     source: &ProvenanceSource,
 ) -> ExitCode {
     let ProvenanceSource::Git {
@@ -123,13 +215,12 @@ fn trust_required(
             exit_code(EnvelopeCode::Io),
         );
     };
-    let files: Vec<Value> = package
-        .files
+    let files: Vec<Value> = files
         .iter()
-        .map(|file| {
+        .map(|(path, bytes)| {
             json!({
-                "path": file.path,
-                "bytes": file.bytes.len(),
+                "path": path,
+                "bytes": bytes,
             })
         })
         .collect();
@@ -138,14 +229,8 @@ fn trust_required(
     details.insert("ref".to_string(), json!(git_ref));
     details.insert("commit".to_string(), json!(commit));
     details.insert("path".to_string(), json!(path));
-    details.insert("name".to_string(), json!(package.name));
-    details.insert(
-        "has_skill".to_string(),
-        json!(package
-            .files
-            .iter()
-            .any(|file| file.path.starts_with("skill/"))),
-    );
+    details.insert("name".to_string(), json!(name));
+    details.insert("has_skill".to_string(), json!(has_skill));
     details.insert("files".to_string(), Value::Array(files));
     details.insert(
         "install_as".to_string(),
@@ -155,10 +240,7 @@ fn trust_required(
         json_output,
         fatal_envelope_with(
             EnvelopeCode::TrustRequired,
-            format!(
-                "refusing to install {} from {commit} without --trust",
-                package.name
-            ),
+            format!("refusing to install {name} from {commit} without --trust"),
             details,
         ),
         exit_code(EnvelopeCode::TrustRequired),
@@ -201,7 +283,7 @@ fn shell_quote(arg: &str) -> String {
     out
 }
 
-fn fetch_error(json_output: bool, err: FetchError) -> ExitCode {
+pub(crate) fn fetch_error(json_output: bool, err: FetchError) -> ExitCode {
     match err {
         FetchError::NotInstalled => crate::emit(
             json_output,

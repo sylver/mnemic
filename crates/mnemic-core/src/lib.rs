@@ -43,11 +43,13 @@ pub use pack::{
     PackError, TypeDef,
 };
 pub use package::{
-    add_official_type, add_package, classify, is_type_name, list_types, parse_provenance,
-    read_package, read_type_skill, render_provenance, sha256_hex, AddAction, AddError, AddFile,
-    AddSource, AddSuccess, EmbeddedFile, FileChange, ListError, Package, PackageBody, PackageEntry,
-    PackageError, PackageFile, Provenance, ProvenanceFile, ProvenanceSource, RowSource,
-    SkillReadError, TypeRow, TypeSkillFile, TypeStatus, Upstream, VaultFile, VaultSnapshot,
+    add_official_type, add_package, classify, git_matches_recorded, is_type_name, list_types,
+    parse_provenance, pinned_git_ref, read_installed, read_package, read_type_skill,
+    recorded_lengths, render_provenance, sha256_hex, update_type, AddAction, AddError, AddFile,
+    AddSource, AddSuccess, EmbeddedFile, FileChange, Installed, ListError, Package, PackageBody,
+    PackageEntry, PackageError, PackageFile, Provenance, ProvenanceFile, ProvenanceSource,
+    RowSource, SkillReadError, TypeRow, TypeSkillFile, TypeStatus, UpdateError, UpdatePrevious,
+    UpdateSuccess, Upstream, VaultFile, VaultSnapshot,
 };
 pub use read::{read_note, Candidate, NoteView, ReadError};
 pub use search::{

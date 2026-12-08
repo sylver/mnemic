@@ -100,7 +100,9 @@ The default vault is for a person at a shell. Agents pass `--vault` and must not
 
 ### type
 
-List custom types before installing one. `type add` installs a type the user named. When that source is a git repository, pass `--trust` only when the user named that source and said to trust it. Run `mnemic type add --help` for flags and usage. Run `mnemic type list --help` for usage.
+List custom types before installing one. `type add` installs a type the user named. When that source is a git repository, pass `--trust` only when the user named that source and said to trust it. Run `mnemic type add --help` for flags and usage.
+
+See which installed types are outdated against the source they were installed from, then refresh one of them from that recorded source. Never overwrite local edits without asking. Run `mnemic type list --help` and `mnemic type update --help`.
 
 ### skill
 

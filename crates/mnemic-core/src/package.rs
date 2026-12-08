@@ -359,7 +359,10 @@ pub fn render_provenance(provenance: &Provenance) -> String {
     out
 }
 
-/// Status rules 1 to 4, official half of 5, and 6. Git rows keep `upstream: unknown`.
+/// Status rules 1 to 4, the official half of 5, and 6.
+///
+/// Git rows stay `upstream: unknown`. `type list --remote` fills that in
+/// after a fetch. This function does not fetch.
 pub fn classify(
     name: &str,
     embedded: Option<&Package<'_>>,
@@ -1538,6 +1541,631 @@ fn read_tree(
         }
     }
     Ok(())
+}
+
+/// A recorded git `ref` of 40 lowercase hex is a pinned commit.
+pub fn pinned_git_ref(git_ref: Option<&str>) -> bool {
+    let Some(git_ref) = git_ref else {
+        return false;
+    };
+    git_ref.len() == 40
+        && git_ref
+            .chars()
+            .all(|ch| ch.is_ascii_hexdigit() && !ch.is_ascii_uppercase())
+}
+
+/// True when `package` has the same paths and hashes as `recorded`.
+pub fn git_matches_recorded(
+    name: &str,
+    recorded: &[ProvenanceFile],
+    package: &Package<'_>,
+) -> bool {
+    if package.name != name {
+        return false;
+    }
+    let mut shipped: BTreeMap<String, &str> = BTreeMap::new();
+    for file in &package.files {
+        shipped.insert(vault_package_path(name, file.path), file.sha256.as_str());
+    }
+    if shipped.len() != recorded.len() {
+        return false;
+    }
+    recorded
+        .iter()
+        .all(|file| shipped.get(&file.path).copied() == Some(file.sha256.as_str()))
+}
+
+/// What `types/<name>` holds, before an update decides to fetch.
+pub enum Installed {
+    Managed(Provenance),
+    NotInstalled,
+    Unmanaged,
+}
+
+/// Read `package.toml` for `name`. Does not take the write lock and does not write.
+pub fn read_installed(vault: &Path, name: &str) -> Result<Installed, UpdateError> {
+    if !is_type_name(name) {
+        return Ok(Installed::NotInstalled);
+    }
+    let files = read_types(vault).map_err(update_from_list)?;
+    installed_from(&files, name)
+}
+
+fn installed_from(
+    files: &BTreeMap<String, TypeNode>,
+    name: &str,
+) -> Result<Installed, UpdateError> {
+    let declaration = format!("types/{name}.toml");
+    let package_path = format!("types/{name}/package.toml");
+    let has_declaration = matches!(files.get(&declaration), Some(TypeNode::File(_)));
+    match files.get(&package_path) {
+        None if has_declaration => Ok(Installed::Unmanaged),
+        None => Ok(Installed::NotInstalled),
+        Some(TypeNode::Symlink) => Err(UpdateError::OutsideVault(format!(
+            "{package_path} is a symlink"
+        ))),
+        Some(TypeNode::Directory) | Some(TypeNode::Unreadable(_)) => {
+            Err(UpdateError::InvalidPackage {
+                name: name.to_string(),
+                reason: format!("{package_path} is not a regular file"),
+            })
+        }
+        Some(TypeNode::File(bytes)) => {
+            let text = std::str::from_utf8(bytes).map_err(|_| UpdateError::InvalidPackage {
+                name: name.to_string(),
+                reason: "package.toml is not UTF-8".to_string(),
+            })?;
+            let provenance =
+                parse_provenance(text).map_err(|message| UpdateError::InvalidPackage {
+                    name: name.to_string(),
+                    reason: format!("package.toml: {message}"),
+                })?;
+            if provenance.name != name {
+                return Err(UpdateError::InvalidPackage {
+                    name: name.to_string(),
+                    reason: format!("package.toml name is {}", provenance.name),
+                });
+            }
+            if !has_declaration {
+                return Err(UpdateError::InvalidPackage {
+                    name: name.to_string(),
+                    reason: format!("types/{name}.toml is missing"),
+                });
+            }
+            Ok(Installed::Managed(provenance))
+        }
+    }
+}
+
+/// Package-relative path and byte length for each recorded file.
+///
+/// A missing file is reported with length 0. Used to build `TRUST_REQUIRED`
+/// for a pinned commit, which is not fetched.
+pub fn recorded_lengths(
+    vault: &Path,
+    provenance: &Provenance,
+) -> Result<Vec<(String, usize)>, UpdateError> {
+    let files = read_types(vault).map_err(update_from_list)?;
+    let mut out = Vec::new();
+    for recorded in &provenance.files {
+        let path = package_relative(&provenance.name, &recorded.path)
+            .unwrap_or_else(|| recorded.path.clone());
+        let len = match files.get(&recorded.path) {
+            Some(TypeNode::File(bytes)) => bytes.len(),
+            _ => 0,
+        };
+        out.push((path, len));
+    }
+    Ok(out)
+}
+
+fn package_relative(name: &str, vault_path: &str) -> Option<String> {
+    if vault_path == format!("types/{name}.toml") {
+        return Some(format!("{name}.toml"));
+    }
+    let prefix = format!("types/{name}/");
+    vault_path.strip_prefix(&prefix).map(str::to_string)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UpdateSuccess {
+    pub name: String,
+    pub source: AddSource,
+    pub changed: bool,
+    pub adopted: bool,
+    pub has_skill: bool,
+    pub provenance: AddAction,
+    pub files: Vec<AddFile>,
+    pub removed: Vec<String>,
+    pub previous: UpdatePrevious,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum UpdatePrevious {
+    Commit { commit: String },
+    Version { mnemic_version: String },
+}
+
+#[derive(Debug, Error)]
+pub enum UpdateError {
+    #[error("type {0} is not installed")]
+    NotInstalled(String),
+    #[error("{name} has no package.toml. Run type add to adopt it.")]
+    Unmanaged { name: String },
+    #[error("local edits: {}", paths.join(", "))]
+    LocalEdits {
+        paths: Vec<String>,
+        changes: Vec<EditedFile>,
+    },
+    #[error("updating {name} would make the pack invalid: {reason}")]
+    InvalidPackage { name: String, reason: String },
+    #[error("{0}")]
+    OutsideVault(String),
+    #[error("lock held by pid {pid} since {}", since_secs(.since))]
+    LockHeld {
+        pid: u32,
+        since: std::time::SystemTime,
+    },
+    #[error("{0}")]
+    Io(String),
+    #[error(transparent)]
+    Pack(#[from] crate::pack::PackError),
+}
+
+/// Refresh one installed type under the write lock.
+///
+/// `incoming` is the package just read from the recorded source. `None` means
+/// the recorded ref is a pinned commit: the files already recorded are the
+/// package, and the commit is left as it is. `new_commit` replaces the git
+/// commit when `incoming` is `Some`. Official provenance keeps its version.
+///
+/// A refusal returns before any write.
+pub fn update_type(
+    vault: &Path,
+    name: &str,
+    incoming: Option<&Package<'_>>,
+    new_commit: Option<&str>,
+    force: bool,
+    lock_timeout: std::time::Duration,
+) -> Result<UpdateSuccess, UpdateError> {
+    match crate::write::with_write_lock(vault, lock_timeout, |txn| {
+        Ok(update_locked(vault, txn, name, incoming, new_commit, force))
+    }) {
+        Ok(Ok(result)) => Ok(result),
+        Ok(Err(err)) => Err(err),
+        Err(err) => Err(update_lock(err)),
+    }
+}
+
+fn update_from_list(err: ListError) -> UpdateError {
+    match err {
+        ListError::Io(message)
+            if message.contains("symlink") || message.contains("outside the vault") =>
+        {
+            UpdateError::OutsideVault(message)
+        }
+        ListError::Io(message) => UpdateError::Io(message),
+        ListError::Pack(err) => UpdateError::Pack(err),
+    }
+}
+
+fn update_lock(err: crate::Error) -> UpdateError {
+    match err {
+        crate::Error::LockHeld { pid, since } => UpdateError::LockHeld { pid, since },
+        crate::Error::Io(err) => UpdateError::Io(err.to_string()),
+        crate::Error::Empty(name) => UpdateError::Io(format!("{name} is empty")),
+    }
+}
+
+fn update_locked(
+    vault: &Path,
+    txn: &crate::write::WriteTxn,
+    name: &str,
+    incoming: Option<&Package<'_>>,
+    new_commit: Option<&str>,
+    force: bool,
+) -> Result<UpdateSuccess, UpdateError> {
+    guard_type_dirs(vault, name).map_err(add_to_update)?;
+    let files = read_types(vault).map_err(update_from_list)?;
+    let recorded = match installed_from(&files, name)? {
+        Installed::Managed(recorded) => recorded,
+        Installed::Unmanaged => {
+            return Err(UpdateError::Unmanaged {
+                name: name.to_string(),
+            })
+        }
+        Installed::NotInstalled => return Err(UpdateError::NotInstalled(name.to_string())),
+    };
+    if let Some(package) = incoming {
+        if package.name != name {
+            return Err(UpdateError::InvalidPackage {
+                name: name.to_string(),
+                reason: format!("package is named {}", package.name),
+            });
+        }
+    }
+
+    let edits = local_edits(name, &files, &recorded);
+    if !edits.is_empty() && !force {
+        let paths = edits.iter().map(|edit| edit.path.clone()).collect();
+        return Err(UpdateError::LocalEdits {
+            paths,
+            changes: edits,
+        });
+    }
+
+    let targets = match incoming {
+        Some(package) => package_targets(name, package),
+        None => recorded_targets(name, &files, &recorded)?,
+    };
+    let source = refreshed_source(&recorded.source, new_commit);
+    let mut recorded_files = Vec::new();
+    for (path, bytes) in &targets {
+        recorded_files.push(ProvenanceFile {
+            path: path.clone(),
+            sha256: sha256_hex(bytes),
+        });
+    }
+    recorded_files.sort_by(|left, right| left.path.cmp(&right.path));
+    let provenance = Provenance {
+        name: name.to_string(),
+        source: source.clone(),
+        files: recorded_files,
+    };
+    let provenance_text = render_provenance(&provenance);
+    let package_rel = format!("types/{name}/package.toml");
+
+    let mut removed = Vec::new();
+    for recorded_file in &recorded.files {
+        if !targets.contains_key(&recorded_file.path) && files.contains_key(&recorded_file.path) {
+            if !recorded_path_ok(name, &recorded_file.path) {
+                return Err(UpdateError::OutsideVault(format!(
+                    "{} is outside types/{name}.toml and types/{name}/",
+                    recorded_file.path
+                )));
+            }
+            removed.push(recorded_file.path.clone());
+        }
+    }
+    let skill_prefix = format!("types/{name}/skill/");
+    for path in files.keys() {
+        if path.starts_with(&skill_prefix)
+            && !targets.contains_key(path)
+            && !recorded.files.iter().any(|file| &file.path == path)
+        {
+            removed.push(path.clone());
+        }
+    }
+    removed.sort();
+    removed.dedup();
+
+    let declaration_rel = format!("types/{name}.toml");
+    let declaration = targets
+        .get(&declaration_rel)
+        .ok_or_else(|| UpdateError::InvalidPackage {
+            name: name.to_string(),
+            reason: format!("{declaration_rel} is missing from the package"),
+        })?;
+    let declaration_text =
+        std::str::from_utf8(declaration).map_err(|_| UpdateError::InvalidPackage {
+            name: name.to_string(),
+            reason: format!("{name}.toml is not UTF-8"),
+        })?;
+    refuse_blocked_writes(name, &files, &targets, &package_rel)?;
+    for rel in &removed {
+        if matches!(files.get(rel), Some(TypeNode::Directory)) {
+            return Err(UpdateError::Io(format!("{rel} is a directory")));
+        }
+    }
+    let current = crate::pack::resolve_pack(vault)?;
+    let addition = crate::pack::load_pack([(name, declaration_text)]).map_err(|err| {
+        UpdateError::InvalidPackage {
+            name: name.to_string(),
+            reason: err.to_string(),
+        }
+    })?;
+    current
+        .overlay(addition)
+        .map_err(|err| UpdateError::InvalidPackage {
+            name: name.to_string(),
+            reason: err.to_string(),
+        })?;
+
+    let mut planned: Vec<Planned<'_>> = Vec::new();
+    for (path, bytes) in &targets {
+        if path.starts_with(&skill_prefix) {
+            planned.push(Planned {
+                rel: path.clone(),
+                bytes,
+            });
+        }
+    }
+    planned.sort_by(|left, right| left.rel.cmp(&right.rel));
+    if let Some(bytes) = targets.get(&declaration_rel) {
+        planned.push(Planned {
+            rel: declaration_rel,
+            bytes,
+        });
+    }
+    planned.push(Planned {
+        rel: package_rel.clone(),
+        bytes: provenance_text.as_bytes(),
+    });
+
+    let mut actions = Vec::new();
+    for file in &planned {
+        let same = match files.get(&file.rel) {
+            Some(TypeNode::File(got)) => got.as_slice() == file.bytes,
+            _ => false,
+        };
+        actions.push(if same {
+            AddAction::Unchanged
+        } else {
+            AddAction::Written
+        });
+    }
+    let writing = actions.contains(&AddAction::Written);
+    let changed = writing || !removed.is_empty();
+    if changed {
+        for (file, action) in planned.iter().zip(actions.iter()) {
+            if *action != AddAction::Written {
+                continue;
+            }
+            if let Some(TypeNode::Symlink) = files.get(&file.rel) {
+                let path = vault.join(&file.rel);
+                fs::remove_file(&path).map_err(|err| UpdateError::Io(err.to_string()))?;
+            }
+            let parent = parent_rel(&file.rel);
+            if !parent.is_empty() {
+                ensure_dir_inside(vault, parent).map_err(add_to_update)?;
+            }
+            txn.atomic_write(&vault.join(&file.rel), file.bytes)
+                .map_err(update_lock)?;
+        }
+        for rel in &removed {
+            let path = vault.join(rel);
+            match fs::symlink_metadata(&path) {
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(UpdateError::Io(err.to_string())),
+                Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+                    return Err(UpdateError::Io(format!("{rel} is a directory")));
+                }
+                Ok(_) => {
+                    fs::remove_file(&path).map_err(|err| UpdateError::Io(err.to_string()))?;
+                }
+            }
+        }
+        remove_empty_dirs(vault, name, &files, &removed, &targets, &package_rel)?;
+    }
+
+    let file_rows: Vec<AddFile> = planned
+        .iter()
+        .zip(actions.iter())
+        .map(|(file, action)| AddFile {
+            path: file.rel.clone(),
+            action: action.clone(),
+        })
+        .collect();
+    let provenance_action = file_rows
+        .iter()
+        .find(|file| file.path == package_rel)
+        .map(|file| file.action.clone())
+        .unwrap_or(AddAction::Unchanged);
+    let has_skill = targets.keys().any(|path| path.starts_with(&skill_prefix));
+    Ok(UpdateSuccess {
+        name: name.to_string(),
+        source: add_source(&source),
+        changed,
+        adopted: false,
+        has_skill,
+        provenance: provenance_action,
+        files: file_rows,
+        removed: if changed { removed } else { Vec::new() },
+        previous: previous_of(&recorded.source),
+    })
+}
+
+fn previous_of(source: &ProvenanceSource) -> UpdatePrevious {
+    match source {
+        ProvenanceSource::Official { mnemic_version } => UpdatePrevious::Version {
+            mnemic_version: mnemic_version.clone(),
+        },
+        ProvenanceSource::Git { commit, .. } => UpdatePrevious::Commit {
+            commit: commit.clone(),
+        },
+    }
+}
+
+fn refreshed_source(source: &ProvenanceSource, new_commit: Option<&str>) -> ProvenanceSource {
+    match source {
+        ProvenanceSource::Official { mnemic_version } => ProvenanceSource::Official {
+            mnemic_version: mnemic_version.clone(),
+        },
+        ProvenanceSource::Git {
+            url,
+            path,
+            git_ref,
+            commit,
+        } => ProvenanceSource::Git {
+            url: url.clone(),
+            path: path.clone(),
+            git_ref: git_ref.clone(),
+            commit: new_commit.unwrap_or(commit).to_string(),
+        },
+    }
+}
+
+fn package_targets<'a>(name: &str, package: &'a Package<'a>) -> BTreeMap<String, &'a [u8]> {
+    let mut targets = BTreeMap::new();
+    for file in &package.files {
+        targets.insert(vault_package_path(name, file.path), file.bytes);
+    }
+    targets
+}
+
+fn recorded_targets<'a>(
+    name: &str,
+    files: &'a BTreeMap<String, TypeNode>,
+    recorded: &Provenance,
+) -> Result<BTreeMap<String, &'a [u8]>, UpdateError> {
+    let mut targets = BTreeMap::new();
+    for file in &recorded.files {
+        if !recorded_path_ok(name, &file.path) {
+            return Err(UpdateError::OutsideVault(format!(
+                "{} is outside types/{name}.toml and types/{name}/",
+                file.path
+            )));
+        }
+        match files.get(&file.path) {
+            Some(TypeNode::File(bytes)) => {
+                targets.insert(file.path.clone(), bytes.as_slice());
+            }
+            _ => {
+                return Err(UpdateError::Io(format!(
+                    "{} is missing from the pinned package",
+                    file.path
+                )));
+            }
+        }
+    }
+    Ok(targets)
+}
+
+fn local_edits(
+    name: &str,
+    files: &BTreeMap<String, TypeNode>,
+    recorded: &Provenance,
+) -> Vec<EditedFile> {
+    let mut edited = Vec::new();
+    for file in &recorded.files {
+        match files.get(&file.path) {
+            None => edited.push(EditedFile {
+                path: file.path.clone(),
+                change: FileChange::Missing,
+            }),
+            Some(TypeNode::File(bytes)) if sha256_hex(bytes) != file.sha256 => {
+                edited.push(EditedFile {
+                    path: file.path.clone(),
+                    change: FileChange::Modified,
+                })
+            }
+            Some(TypeNode::File(_)) => {}
+            Some(_) => edited.push(EditedFile {
+                path: file.path.clone(),
+                change: FileChange::Modified,
+            }),
+        }
+    }
+    let skill_prefix = format!("types/{name}/skill/");
+    for (path, node) in files {
+        if path.starts_with(&skill_prefix)
+            && !matches!(node, TypeNode::Directory)
+            && !recorded.files.iter().any(|file| &file.path == path)
+        {
+            edited.push(EditedFile {
+                path: path.clone(),
+                change: FileChange::Added,
+            });
+        }
+    }
+    edited.sort_by(|left, right| {
+        left.path
+            .cmp(&right.path)
+            .then_with(|| change_ord(left.change).cmp(&change_ord(right.change)))
+    });
+    edited
+}
+
+fn refuse_blocked_writes(
+    name: &str,
+    files: &BTreeMap<String, TypeNode>,
+    targets: &BTreeMap<String, &[u8]>,
+    package_rel: &str,
+) -> Result<(), UpdateError> {
+    for path in targets.keys() {
+        if !recorded_path_ok(name, path) {
+            return Err(UpdateError::OutsideVault(format!(
+                "{path} is outside types/{name}.toml and types/{name}/"
+            )));
+        }
+        if matches!(files.get(path), Some(TypeNode::Directory)) {
+            return Err(UpdateError::Io(format!("{path} is a directory")));
+        }
+    }
+    if matches!(files.get(package_rel), Some(TypeNode::Directory)) {
+        return Err(UpdateError::Io(format!("{package_rel} is a directory")));
+    }
+    Ok(())
+}
+
+fn remove_empty_dirs(
+    vault: &Path,
+    name: &str,
+    files: &BTreeMap<String, TypeNode>,
+    removed: &[String],
+    targets: &BTreeMap<String, &[u8]>,
+    package_rel: &str,
+) -> Result<(), UpdateError> {
+    let root = format!("types/{name}");
+    let mut dirs: BTreeSet<String> = BTreeSet::new();
+    for (path, node) in files {
+        if matches!(node, TypeNode::Directory) && path.starts_with(&format!("{root}/")) {
+            dirs.insert(path.clone());
+        }
+    }
+    for path in removed {
+        let mut cursor = path.as_str();
+        while let Some(index) = cursor.rfind('/') {
+            cursor = &cursor[..index];
+            if cursor == root {
+                break;
+            }
+            if !cursor.starts_with(&format!("{root}/")) {
+                break;
+            }
+            dirs.insert(cursor.to_string());
+        }
+    }
+    let mut ordered: Vec<String> = dirs.into_iter().collect();
+    ordered.sort_by_key(|dir| std::cmp::Reverse(dir.len()));
+    let mut gone: BTreeSet<String> = BTreeSet::new();
+    for dir in &ordered {
+        let prefix = format!("{dir}/");
+        let has_file = targets.keys().any(|path| path.starts_with(&prefix))
+            || package_rel.starts_with(&prefix);
+        let has_child = ordered
+            .iter()
+            .any(|other| other.starts_with(&prefix) && other != dir && !gone.contains(other));
+        if has_file || has_child {
+            continue;
+        }
+        let path = vault.join(dir);
+        match fs::symlink_metadata(&path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(UpdateError::Io(err.to_string())),
+            Ok(meta) if meta.file_type().is_symlink() => {}
+            Ok(meta) if meta.is_dir() => {
+                fs::remove_dir(&path).map_err(|err| UpdateError::Io(err.to_string()))?;
+                gone.insert(dir.clone());
+            }
+            Ok(_) => {}
+        }
+    }
+    Ok(())
+}
+
+fn add_to_update(err: AddError) -> UpdateError {
+    match err {
+        AddError::DestExists { paths } => {
+            UpdateError::Io(format!("{} differs from the package", paths.join(", ")))
+        }
+        AddError::InvalidPackage { name, reason } => UpdateError::InvalidPackage { name, reason },
+        AddError::OutsideVault(message) => UpdateError::OutsideVault(message),
+        AddError::LockHeld { pid, since } => UpdateError::LockHeld { pid, since },
+        AddError::Io(message) => UpdateError::Io(message),
+        AddError::Pack(err) => UpdateError::Pack(err),
+    }
 }
 
 fn invalid(path: &str, message: impl Into<String>) -> PackageError {

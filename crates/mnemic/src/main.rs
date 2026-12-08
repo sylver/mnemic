@@ -1,6 +1,7 @@
 mod git_fetch;
 mod type_git;
 mod type_source;
+mod type_update;
 mod user_config;
 
 use std::path::{Path, PathBuf};
@@ -89,7 +90,10 @@ fn main() -> ExitCode {
             vault,
             command,
         } => match command {
-            mnemic::cli::TypeCommand::List => type_list(json, vault),
+            mnemic::cli::TypeCommand::List { remote } => type_list(json, vault, remote),
+            mnemic::cli::TypeCommand::Update { name, force, trust } => {
+                type_update::update(name, force, trust, json, vault)
+            }
             mnemic::cli::TypeCommand::Add {
                 source,
                 git_ref,
@@ -111,7 +115,7 @@ const SKILL_CONTRACT: &str =
     include_str!("../../../plugins/mnemic/skills/mnemic/references/contract.md");
 const SKILL_TYPES: &str = include_str!("../../../plugins/mnemic/skills/mnemic/references/types.md");
 
-fn type_list(json: bool, vault: Option<PathBuf>) -> ExitCode {
+fn type_list(json: bool, vault: Option<PathBuf>, remote: bool) -> ExitCode {
     let root = match open_command(vault.as_deref(), true, json) {
         Ok(vault) => vault.root,
         Err(code) => return code,
@@ -135,7 +139,12 @@ fn type_list(json: bool, vault: Option<PathBuf>) -> ExitCode {
         .map(|(name, files)| (*name, files.as_slice()))
         .collect();
     match mnemic_core::list_types(&root, &view, env!("CARGO_PKG_VERSION")) {
-        Ok(types) => emit_types(json, &types),
+        Ok(mut types) => {
+            if remote {
+                type_git::apply_remote(&root, &mut types);
+            }
+            emit_types(json, &types)
+        }
         Err(mnemic_core::ListError::Pack(err)) => {
             let envelope = mnemic_core::findings_envelope(
                 vec![mnemic_core::invalid_pack_finding(&err)],
@@ -1727,6 +1736,7 @@ fn error_name(code: EnvelopeCode) -> &'static str {
         EnvelopeCode::EntryImmutable => "ENTRY_IMMUTABLE",
         EnvelopeCode::InvalidPackage => "INVALID_PACKAGE",
         EnvelopeCode::TrustRequired => "TRUST_REQUIRED",
+        EnvelopeCode::LocalEdits => "LOCAL_EDITS",
     }
 }
 
