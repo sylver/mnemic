@@ -259,6 +259,71 @@ fn assert_search_ignores_escape(vault: &Path) {
     );
 }
 
+#[test]
+fn tag_search_uses_the_duplicate_fold_and_leaves_typed_case() {
+    let dir = tempfile::tempdir().expect("vault");
+    let init = run(dir.path(), &["init", "--as", "t", "--json"]);
+    assert_eq!(
+        init.status.code(),
+        Some(0),
+        "stderr={}\nstdout={}",
+        stderr(&init),
+        String::from_utf8_lossy(&init.stdout)
+    );
+    let note = dir.path().join("people/a.md");
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    let original = "\
+---\n\
+id: \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\n\
+type: person\n\
+schema_version: 1\n\
+title: \"A\"\n\
+created: 2026-11-23T00:00:00Z\n\
+updated: 2026-11-23T00:00:00Z\n\
+created_by: \"t\"\n\
+status: active\n\
+tags: [\"Work/X\"]\n\
+---\n\
+\n\
+A\n";
+    fs::write(&note, original).unwrap();
+    let before = fs::read(&note).unwrap();
+
+    let lower = run(dir.path(), &["search", "A", "--tag", "work", "--json"]);
+    assert_eq!(
+        lower.status.code(),
+        Some(0),
+        "stderr={}\nstdout={}",
+        stderr(&lower),
+        String::from_utf8_lossy(&lower.stdout)
+    );
+    assert_eq!(
+        ids(&json(&lower)),
+        vec!["01ARZ3NDEKTSV4RRFFQ69G5FAV".to_string()]
+    );
+
+    let mixed = run(dir.path(), &["search", "A", "--tag", "WORK/x", "--json"]);
+    assert_eq!(mixed.status.code(), Some(0), "{}", stderr(&mixed));
+    assert_eq!(
+        ids(&json(&mixed)),
+        vec!["01ARZ3NDEKTSV4RRFFQ69G5FAV".to_string()]
+    );
+
+    let wider = run(dir.path(), &["search", "A", "--tag", "workspace", "--json"]);
+    assert_eq!(wider.status.code(), Some(0), "{}", stderr(&wider));
+    assert_eq!(ids(&json(&wider)), Vec::<String>::new());
+
+    let add = run(dir.path(), &["set", "a", "--add", "tags=work/x", "--json"]);
+    assert_eq!(add.status.code(), Some(0), "{}", stderr(&add));
+    assert_eq!(json(&add)["data"]["noop"], true);
+    assert_eq!(fs::read(&note).unwrap(), before);
+    assert!(fs::read_to_string(&note).unwrap().contains("Work/X"));
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
 fn copy_dir(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap() {

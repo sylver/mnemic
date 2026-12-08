@@ -238,7 +238,8 @@ fn flow_list(key: &str, values: &[String]) -> Result<String, String> {
     Ok(format!("[{}]", items.join(", ")))
 }
 
-fn fold_item(value: &str) -> String {
+/// NFC, then Unicode lowercase. Tag duplicate checks and `search --tag` share this fold.
+pub(crate) fn fold_item(value: &str) -> String {
     value.nfc().collect::<String>().to_lowercase()
 }
 
