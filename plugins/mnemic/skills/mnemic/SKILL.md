@@ -98,6 +98,10 @@ Move or rename a note. Do not `git mv`. Run `mnemic mv --help` for usage.
 
 The default vault is for a person at a shell. Agents pass `--vault` and must not rely on a shared `use` default. Run `mnemic use --help` for usage.
 
+### type
+
+List custom types before installing one. `type add` installs a type the user named. When that source is a git repository, pass `--trust` only when the user named that source and said to trust it. Run `mnemic type add --help` for flags and usage. Run `mnemic type list --help` for usage.
+
 ### skill
 
 Print this skill, or the generated contract or core types, without opening a vault. Run `mnemic skill --help` for usage. Use `mnemic skill --reference contract` and `mnemic skill --reference types`. A custom type's skill is printed from the vault. See [Custom types](#custom-types).

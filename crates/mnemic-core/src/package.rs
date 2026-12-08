@@ -843,10 +843,27 @@ pub struct AddFile {
     pub action: AddAction,
 }
 
+/// Source object on a successful `type add`. Git includes the resolved commit.
+/// `type list` keeps the commit on the row, not inside [`RowSource`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum AddSource {
+    Official {
+        mnemic_version: String,
+    },
+    Git {
+        url: String,
+        path: String,
+        #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
+        git_ref: Option<String>,
+        commit: String,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AddSuccess {
     pub name: String,
-    pub source: RowSource,
+    pub source: AddSource,
     pub changed: bool,
     pub adopted: bool,
     pub has_skill: bool,
@@ -911,8 +928,24 @@ pub fn add_official_type(
             reason: format!("embedded package is named {}", package.name),
         });
     }
+    let source = ProvenanceSource::Official {
+        mnemic_version: mnemic_version.to_string(),
+    };
+    add_package(vault, &package, &source, lock_timeout)
+}
+
+/// Install a package that already passed [`read_package`].
+///
+/// Plans every file, refuses the whole add on any difference, checks that the
+/// pack still loads, then writes skill files, the declaration, and `package.toml`.
+pub fn add_package(
+    vault: &Path,
+    package: &Package<'_>,
+    source: &ProvenanceSource,
+    lock_timeout: std::time::Duration,
+) -> Result<AddSuccess, AddError> {
     match crate::write::with_write_lock(vault, lock_timeout, |txn| {
-        Ok(add_locked(vault, txn, name, &package, mnemic_version))
+        Ok(add_locked(vault, txn, package, source))
     }) {
         Ok(Ok(result)) => Ok(result),
         Ok(Err(err)) => Err(err),
@@ -931,10 +964,10 @@ fn add_lock_error(err: crate::Error) -> AddError {
 fn add_locked(
     vault: &Path,
     txn: &crate::write::WriteTxn,
-    name: &str,
     package: &Package<'_>,
-    mnemic_version: &str,
+    source: &ProvenanceSource,
 ) -> Result<AddSuccess, AddError> {
+    let name = package.name.as_str();
     guard_type_dirs(vault, name)?;
     let existing = read_types(vault).map_err(|err| AddError::Io(err.to_string()))?;
     let declaration = package
@@ -977,9 +1010,7 @@ fn add_locked(
     recorded.sort_by(|left, right| left.path.cmp(&right.path));
     let provenance = Provenance {
         name: name.to_string(),
-        source: ProvenanceSource::Official {
-            mnemic_version: mnemic_version.to_string(),
-        },
+        source: source.clone(),
         files: recorded,
     };
     let provenance_text = render_provenance(&provenance);
@@ -1050,9 +1081,7 @@ fn add_locked(
     let changed = actions.contains(&AddAction::Written);
     Ok(AddSuccess {
         name: name.to_string(),
-        source: RowSource::Official {
-            mnemic_version: mnemic_version.to_string(),
-        },
+        source: add_source(source),
         changed,
         adopted,
         has_skill: package
@@ -1062,6 +1091,25 @@ fn add_locked(
         provenance: provenance_action,
         files,
     })
+}
+
+fn add_source(source: &ProvenanceSource) -> AddSource {
+    match source {
+        ProvenanceSource::Official { mnemic_version } => AddSource::Official {
+            mnemic_version: mnemic_version.clone(),
+        },
+        ProvenanceSource::Git {
+            url,
+            path,
+            git_ref,
+            commit,
+        } => AddSource::Git {
+            url: url.clone(),
+            path: path.clone(),
+            git_ref: git_ref.clone(),
+            commit: commit.clone(),
+        },
+    }
 }
 
 struct Planned<'a> {

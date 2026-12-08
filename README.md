@@ -90,7 +90,7 @@ On another machine, clone your vault repository and run `mnemic` inside it. From
 - `mv`: Move or rename a note and rewrite incoming wikilinks unless --no-rewrite
 - `use`: Show or set the default vault
 - `type list`: List each custom type and its status
-- `type add`: Install an official type into the vault
+- `type add`: Install an official type, or a git package (--path, --ref, --trust)
 - `skill`: Print the embedded agent skill, or a type's vault skill snapshot
 <!-- mnemic-readme:end -->
 

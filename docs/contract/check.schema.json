@@ -90,7 +90,8 @@
         "ALIAS_NOT_UNIQUE",
         "RAW_IMMUTABLE",
         "ENTRY_IMMUTABLE",
-        "INVALID_PACKAGE"
+        "INVALID_PACKAGE",
+        "TRUST_REQUIRED"
       ]
     },
     "ErrorObject": {

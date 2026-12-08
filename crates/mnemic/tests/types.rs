@@ -644,17 +644,16 @@ fn b9_held_lock_exits_75() {
 }
 
 #[test]
-fn b10_git_source_is_usage() {
+fn b10_http_source_is_usage() {
     let dir = tempfile::tempdir().expect("temp");
     init(dir.path());
-    let output = add(dir.path(), "https://example.org/r.git");
+    let before = vault_files(dir.path());
+    let output = add(dir.path(), "http://example.org/r.git");
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     let value = json_value(&output);
     assert_eq!(value["error"]["code"], "USAGE");
-    assert_eq!(
-        value["error"]["message"],
-        "git sources are not supported yet"
-    );
+    assert!(value["data"].is_null());
+    assert_eq!(before, vault_files(dir.path()));
 }
 
 #[test]
