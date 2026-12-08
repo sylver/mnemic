@@ -666,6 +666,83 @@ fn b11_missing_vault_is_vault_not_found() {
 }
 
 #[test]
+fn a_directory_at_a_skill_path_is_dest_exists() {
+    let dir = tempfile::tempdir().expect("temp");
+    init(dir.path());
+    fs::create_dir_all(dir.path().join("types/shadow/skill/SKILL.md")).expect("dir file");
+    let before = vault_files(dir.path());
+    let output = add(dir.path(), "shadow");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "DEST_EXISTS");
+    let paths = value["error"]["details"]["paths"]
+        .as_array()
+        .expect("paths");
+    assert!(paths
+        .iter()
+        .any(|path| path == "types/shadow/skill/SKILL.md"));
+    assert!(!dir.path().join("types/shadow.toml").exists());
+    assert!(!dir.path().join("types/shadow/package.toml").exists());
+    assert_eq!(before, vault_files(dir.path()));
+}
+
+#[test]
+fn a_directory_at_the_declaration_is_dest_exists() {
+    let dir = tempfile::tempdir().expect("temp");
+    init(dir.path());
+    fs::create_dir_all(dir.path().join("types/shadow.toml")).expect("dir decl");
+    let before = vault_files(dir.path());
+    let output = add(dir.path(), "shadow");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "DEST_EXISTS");
+    let paths = value["error"]["details"]["paths"]
+        .as_array()
+        .expect("paths");
+    assert!(paths.iter().any(|path| path == "types/shadow.toml"));
+    assert!(!dir.path().join("types/shadow").exists());
+    assert_eq!(before, vault_files(dir.path()));
+}
+
+#[test]
+fn an_orphan_markdown_file_is_invalid_pack_and_writes_nothing() {
+    let dir = tempfile::tempdir().expect("temp");
+    init(dir.path());
+    fs::create_dir_all(dir.path().join("types")).expect("types");
+    fs::write(dir.path().join("types/orphan.md"), "body\n").expect("orphan");
+    let before = vault_files(dir.path());
+    let output = add(dir.path(), "shadow");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "CHECK_FAILED");
+    assert_eq!(value["data"]["errors"][0]["code"], "INVALID_PACK");
+    assert!(!dir.path().join("types/shadow.toml").exists());
+    assert!(!dir.path().join("types/shadow").exists());
+    assert_eq!(before, vault_files(dir.path()));
+}
+
+#[test]
+fn a_bad_declaration_name_is_invalid_pack_and_writes_nothing() {
+    let dir = tempfile::tempdir().expect("temp");
+    init(dir.path());
+    fs::create_dir_all(dir.path().join("types")).expect("types");
+    fs::write(
+        dir.path().join("types/foo..bar.toml"),
+        "schema_version = 1\n",
+    )
+    .expect("bad");
+    let before = vault_files(dir.path());
+    let output = add(dir.path(), "shadow");
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "CHECK_FAILED");
+    assert_eq!(value["data"]["errors"][0]["code"], "INVALID_PACK");
+    assert!(!dir.path().join("types/shadow.toml").exists());
+    assert!(!dir.path().join("types/shadow").exists());
+    assert_eq!(before, vault_files(dir.path()));
+}
+
+#[test]
 fn b12_interrupted_add_writes_provenance() {
     let dir = tempfile::tempdir().expect("temp");
     init(dir.path());

@@ -872,6 +872,8 @@ pub enum AddError {
     },
     #[error("{0}")]
     Io(String),
+    #[error(transparent)]
+    Pack(#[from] crate::pack::PackError),
 }
 
 fn since_secs(since: &std::time::SystemTime) -> u64 {
@@ -1000,12 +1002,19 @@ fn add_locked(
         conflicts.sort();
         return Err(AddError::DestExists { paths: conflicts });
     }
-    if let Err(reason) = pack_with_declaration(&existing, name, declaration_text) {
-        return Err(AddError::InvalidPackage {
+    let current = crate::pack::resolve_pack(vault)?;
+    let addition = crate::pack::load_pack([(name, declaration_text)]).map_err(|err| {
+        AddError::InvalidPackage {
             name: name.to_string(),
-            reason,
-        });
-    }
+            reason: err.to_string(),
+        }
+    })?;
+    current
+        .overlay(addition)
+        .map_err(|err| AddError::InvalidPackage {
+            name: name.to_string(),
+            reason: err.to_string(),
+        })?;
 
     let decl_rel = format!("types/{name}.toml");
     let adopted = matches!(
@@ -1170,46 +1179,6 @@ fn ensure_dir_inside(root: &Path, rel: &str) -> Result<(), AddError> {
     Ok(())
 }
 
-fn pack_with_declaration(
-    existing: &BTreeMap<String, TypeNode>,
-    name: &str,
-    declaration: &str,
-) -> Result<(), String> {
-    let mut loaded: Vec<(String, String)> = Vec::new();
-    for (path, node) in existing {
-        let Some(type_name) = declaration_name(path) else {
-            continue;
-        };
-        if type_name == name {
-            continue;
-        }
-        match node {
-            TypeNode::File(bytes) => {
-                let text = std::str::from_utf8(bytes)
-                    .map_err(|_| format!("{path} is not UTF-8"))?
-                    .to_string();
-                loaded.push((type_name.to_string(), text));
-            }
-            TypeNode::Symlink => return Err(format!("{path} is a symlink")),
-            TypeNode::Unreadable(message) => {
-                return Err(message
-                    .clone()
-                    .unwrap_or_else(|| format!("{path} is unreadable")));
-            }
-        }
-    }
-    loaded.push((name.to_string(), declaration.to_string()));
-    loaded.sort_by(|left, right| left.0.cmp(&right.0));
-    let refs: Vec<(&str, &str)> = loaded
-        .iter()
-        .map(|(type_name, text)| (type_name.as_str(), text.as_str()))
-        .collect();
-    let overlay = crate::pack::load_pack(refs).map_err(|err| err.to_string())?;
-    let core = crate::pack::core_pack().map_err(|err| err.to_string())?;
-    core.overlay(overlay).map_err(|err| err.to_string())?;
-    Ok(())
-}
-
 /// Read `types/` and classify every custom type. Does not create or write anything.
 pub fn list_types(
     vault: &Path,
@@ -1330,6 +1299,7 @@ fn classify_vault(
 
 enum TypeNode {
     File(Vec<u8>),
+    Directory,
     Symlink,
     Unreadable(Option<String>),
 }
@@ -1398,6 +1368,7 @@ fn read_tree(
             if crate::vault::canonicalize_within(root, &path).is_err() {
                 return Err(ListError::Io(format!("{rel} is outside the vault")));
             }
+            out.insert(rel.clone(), TypeNode::Directory);
             read_tree(root, &path, &rel, out)?;
             continue;
         }

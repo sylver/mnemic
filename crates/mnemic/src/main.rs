@@ -191,6 +191,14 @@ fn type_add(name: String, json: bool, vault: Option<PathBuf>) -> ExitCode {
         mnemic_core::write::DEFAULT_LOCK_TIMEOUT,
     ) {
         Ok(report) => emit_add(json, &report),
+        Err(mnemic_core::AddError::Pack(err)) => {
+            let envelope = mnemic_core::findings_envelope(
+                vec![mnemic_core::invalid_pack_finding(&err)],
+                Vec::new(),
+                BTreeMap::new(),
+            );
+            emit(json, envelope, exit_code(EnvelopeCode::CheckFailed))
+        }
         Err(err) => {
             let (code, message, details) = fatal_from_add(err);
             let envelope = if details.is_empty() {
@@ -264,6 +272,11 @@ fn fatal_from_add(err: mnemic_core::AddError) -> (EnvelopeCode, String, BTreeMap
             BTreeMap::new(),
         ),
         mnemic_core::AddError::Io(message) => (EnvelopeCode::Io, message, BTreeMap::new()),
+        mnemic_core::AddError::Pack(_) => (
+            EnvelopeCode::CheckFailed,
+            "vault pack is invalid".to_string(),
+            BTreeMap::new(),
+        ),
     }
 }
 
