@@ -100,7 +100,7 @@ The default vault is for a person at a shell. Agents pass `--vault` and must not
 
 ### skill
 
-Print this skill, or the generated contract or core types, without opening a vault. Run `mnemic skill --help` for usage. Use `mnemic skill --reference contract` and `mnemic skill --reference types`.
+Print this skill, or the generated contract or core types, without opening a vault. Run `mnemic skill --help` for usage. Use `mnemic skill --reference contract` and `mnemic skill --reference types`. A custom type's skill is printed from the vault. See [Custom types](#custom-types).
 
 ## Workflows
 
@@ -153,3 +153,7 @@ Custom types are one file, `types/<name>.toml`, with an optional `template` stri
 - `place` lives in `places/`, timeline off, states `current`, `former`.
 - `project` lives in `projects/`, timeline off, states `active`, `paused`, `done`.
 - `source` lives in `sources/`, timeline off, states `unread`, `read`, `archived`.
+
+## Custom types
+
+Run `mnemic type list --json`. An `available` row is a type that can be installed, including one that is not in the vault yet. For each installed type with `has_skill` true, run `mnemic skill <type>` to print that type's skill from the vault. Run `mnemic type list --help` and `mnemic skill --help` for usage.

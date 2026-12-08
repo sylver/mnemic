@@ -243,6 +243,16 @@ Success `data` has `name`, `source` (`{kind: "official", mnemic_version}`), `cha
 
 `NOT_FOUND` lists `error.details.available`. `DEST_EXISTS` lists `error.details.paths`. The message names the file to delete or, for a managed type, `type update`. `OUTSIDE_VAULT` means `types` or `types/<name>` is a symlink or leaves the vault. `LOCK_HELD` exits 75. `VAULT_NOT_FOUND` and `USAGE` exit 2. `IO` exits 1. `INVALID_PACKAGE` exits 2.
 
+`mnemic skill [<type>] [--reference <name>] [--json] [--vault <dir>]` prints an agent skill.
+
+With no `<type>`, it prints the embedded mnemic skill and does not open a vault. `--vault` is ignored. No `--reference` prints `SKILL.md`. `--reference contract` prints the generated contract. `--reference types` prints the core types. Any other `--reference` is `USAGE`.
+
+With `<type>`, it prints the vault snapshot under `types/<type>/skill/` through the confined reader. It does not take the write lock and it does not write. `--vault` and the usual vault resolution apply only in this form. No `--reference` prints `skill/SKILL.md`. `--reference <name>` prints another file below `skill/`, named by its path relative to `skill/` (for example `FILTER.md`). The bytes printed are the vault file, including a file that was edited after install.
+
+`--json` for a type adds `type` and `references` to `name`, `version`, and `content`. `name` is the file's path relative to `skill/`. `version` is the CLI version. `content` is the file text. `references` lists every regular file below `skill/`, sorted, as paths relative to `skill/`.
+
+`NOT_FOUND` means there is no `types/<type>.toml` (`error.details.reason` `not_installed`), there is no `skill/SKILL.md` (`no_skill`), or `--reference` names no regular file below `skill/` (`no_reference`, and `error.details.references` lists the files). A symlink under `skill/` is not followed, is not listed, and is `no_reference`. `USAGE` means `--reference` is absolute, contains `..`, or contains an empty component. `OUTSIDE_VAULT` means `types` or `types/<type>` is a symlink or leaves the vault. `VAULT_NOT_FOUND` and `IO` match the other read verbs.
+
 ## Frontmatter edits
 
 `FrontmatterEdit` in `mnemic-core` inserts a top-level key, replaces a top-level key's scalar, appends one list item with `append_sequence_item`, or prepends a block with `create_block`. Insert and replace match column-0 keys of the root mapping. A nested key of the same name is left alone. Replace refuses a value that spans lines (a `|` or `>` block scalar, an indented continuation, or a flow or block collection) with `MultilineValue` and does not rewrite that block. It copies every byte it was not asked to change, including comments, key order, quoting, and the body. A `#` inside a quoted scalar is part of the value. A trailing comment outside quotes stays. `create_block` writes `---\n<keys>\n---\n` in front of a file that has no frontmatter and leaves the rest of the file untouched. The value text is the caller's YAML scalar. The editor does not invent quotes. It does not write files. A later verb passes the bytes to `WriteTxn::atomic_write`. A brand-new file may be written as a fresh block without this editor.

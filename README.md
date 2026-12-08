@@ -91,7 +91,7 @@ On another machine, clone your vault repository and run `mnemic` inside it. From
 - `use`: Show or set the default vault
 - `type list`: List each custom type and its status
 - `type add`: Install an official type into the vault
-- `skill`: Print the embedded agent skill, or one reference file. Works outside a vault. --reference contract prints the generated contract. --reference types prints the core types
+- `skill`: Print the embedded agent skill, or a type's vault skill snapshot
 <!-- mnemic-readme:end -->
 
 Every command accepts `--json` and `--vault <path>`. Run `mnemic <command> --help` for the full options.
