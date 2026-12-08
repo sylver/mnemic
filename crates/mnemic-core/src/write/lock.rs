@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -65,8 +66,30 @@ pub(crate) fn lock_path(vault: &Path) -> Result<PathBuf, Error> {
         .into());
     }
     let dir = vault.join(".mnemic");
-    fs::create_dir_all(&dir)?;
-    Ok(dir.join("write.lock"))
+    refuse_symlink(&dir)?;
+    match fs::symlink_metadata(&dir) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => fs::create_dir_all(&dir)?,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => fs::create_dir_all(&dir)?,
+        Err(err) => return Err(err.into()),
+    }
+    refuse_symlink(&dir)?;
+    let lock = dir.join("write.lock");
+    refuse_symlink(&lock)?;
+    Ok(lock)
+}
+
+fn refuse_symlink(path: &Path) -> Result<(), Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("refusing to write through symlink {}", path.display()),
+        )
+        .into()),
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.into()),
+    }
 }
 
 pub(crate) fn acquire(lock_path: &Path, timeout: Duration) -> Result<LockGuard, Error> {
@@ -75,7 +98,18 @@ pub(crate) fn acquire(lock_path: &Path, timeout: Duration) -> Result<LockGuard, 
         .write(true)
         .create(true)
         .truncate(false)
-        .open(lock_path)?;
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(lock_path)
+        .map_err(|err| {
+            if err.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error()) {
+                io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    format!("refusing to write through symlink {}", lock_path.display()),
+                )
+            } else {
+                err
+            }
+        })?;
 
     let deadline = Instant::now() + timeout;
     let mut backoff = INITIAL_BACKOFF;
