@@ -156,12 +156,6 @@ const CLOSED: &[(&str, &str, &str, u32)] = &[
     ),
     (
         "crates/mnemic-core/src/write/lock.rs",
-        "acquire",
-        "OpenOptions::open",
-        1,
-    ),
-    (
-        "crates/mnemic-core/src/write/lock.rs",
         "lock_path",
         "canonicalize",
         1,

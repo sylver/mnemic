@@ -1,11 +1,11 @@
 use std::cell::RefCell;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use rustix::fs::{flock, FlockOperation};
+use rustix::fs::{flock, open, openat, FlockOperation, Mode, OFlags};
 
 use crate::Error;
 
@@ -65,17 +65,34 @@ pub(crate) fn lock_path(vault: &Path) -> Result<PathBuf, Error> {
         .into());
     }
     let dir = vault.join(".mnemic");
-    fs::create_dir_all(&dir)?;
-    Ok(dir.join("write.lock"))
+    refuse_symlink(&dir)?;
+    match fs::symlink_metadata(&dir) {
+        Ok(meta) if meta.is_dir() => {}
+        Ok(_) => fs::create_dir_all(&dir)?,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => fs::create_dir_all(&dir)?,
+        Err(err) => return Err(err.into()),
+    }
+    refuse_symlink(&dir)?;
+    let lock = dir.join("write.lock");
+    refuse_symlink(&lock)?;
+    Ok(lock)
+}
+
+fn refuse_symlink(path: &Path) -> Result<(), Error> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("refusing to write through symlink {}", path.display()),
+        )
+        .into()),
+        Ok(_) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(err.into()),
+    }
 }
 
 pub(crate) fn acquire(lock_path: &Path, timeout: Duration) -> Result<LockGuard, Error> {
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(lock_path)?;
+    let mut file = open_lock(lock_path)?;
 
     let deadline = Instant::now() + timeout;
     let mut backoff = INITIAL_BACKOFF;
@@ -98,6 +115,68 @@ pub(crate) fn acquire(lock_path: &Path, timeout: Duration) -> Result<LockGuard, 
             Err(errno) => return Err(io::Error::from(errno).into()),
         }
     }
+}
+
+fn open_lock(lock_path: &Path) -> Result<File, Error> {
+    let dir = lock_path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("lock path has no parent: {}", lock_path.display()),
+            )
+        })?;
+    let dirfd = open_lock_dir(dir)?;
+    let owned = open_lock_file(&dirfd, lock_path)?;
+    Ok(File::from(owned))
+}
+
+fn open_lock_dir(dir: &Path) -> Result<rustix::fd::OwnedFd, Error> {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    loop {
+        match open(dir, flags, Mode::empty()) {
+            Ok(fd) => return Ok(fd),
+            Err(rustix::io::Errno::INTR) => continue,
+            // Linux returns ENOTDIR for O_DIRECTORY|O_NOFOLLOW on a symlink.
+            // macOS returns ELOOP. Both are the swapped-directory refusal.
+            Err(rustix::io::Errno::LOOP | rustix::io::Errno::NOTDIR) => {
+                return Err(symlink_refusal(dir));
+            }
+            Err(err) => return Err(io::Error::from(err).into()),
+        }
+    }
+}
+
+fn open_lock_file(
+    dirfd: &rustix::fd::OwnedFd,
+    lock_path: &Path,
+) -> Result<rustix::fd::OwnedFd, Error> {
+    let flags = OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mode = Mode::from_raw_mode(0o666);
+    // macOS openat(O_CREAT) returns ENOENT when another process creates the
+    // same name in this directory. Retry; the file is there. A symlink is
+    // ELOOP and is not retried.
+    let mut attempts = 0u32;
+    loop {
+        match openat(dirfd, "write.lock", flags, mode) {
+            Ok(fd) => return Ok(fd),
+            Err(rustix::io::Errno::INTR) => continue,
+            Err(rustix::io::Errno::NOENT | rustix::io::Errno::EXIST) if attempts < 32 => {
+                attempts += 1;
+            }
+            Err(rustix::io::Errno::LOOP) => return Err(symlink_refusal(lock_path)),
+            Err(err) => return Err(io::Error::from(err).into()),
+        }
+    }
+}
+
+fn symlink_refusal(path: &Path) -> Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("refusing to write through symlink {}", path.display()),
+    )
+    .into()
 }
 
 fn is_contended(errno: rustix::io::Errno) -> bool {
