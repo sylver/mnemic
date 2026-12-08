@@ -108,9 +108,8 @@ impl FrontmatterEdit {
             let flow = if current.is_empty() {
                 format!("[{scalar}]")
             } else {
-                match flow_items(current) {
-                    Some(items) => {
-                        let mut items = items;
+                match flow_items(current)? {
+                    Some(mut items) => {
                         items.push(scalar);
                         format!("[{}]", items.join(", "))
                     }
@@ -261,18 +260,81 @@ fn fold_item(value: &str) -> String {
     value.nfc().collect::<String>().to_lowercase()
 }
 
-fn flow_items(value: &str) -> Option<Vec<String>> {
-    let inner = value.strip_prefix('[')?.strip_suffix(']')?;
+/// Items of a one-line flow sequence, each slice copied as written.
+///
+/// `Ok(None)` is a value that is not a `[...]` sequence. An unclosed quote
+/// inside the brackets is a frontmatter error, so the caller does not write.
+fn flow_items(value: &str) -> Result<Option<Vec<String>>, EditError> {
+    let Some(inner) = value
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    else {
+        return Ok(None);
+    };
     if inner.trim().is_empty() {
-        return Some(Vec::new());
+        return Ok(Some(Vec::new()));
     }
-    Some(
-        inner
-            .split(',')
-            .map(|part| part.trim().to_string())
-            .filter(|part| !part.is_empty())
-            .collect(),
-    )
+    let bytes = inner.as_bytes();
+    let mut items = Vec::new();
+    let mut index = 0;
+    while index < bytes.len() {
+        while index < bytes.len() && bytes[index].is_ascii_whitespace() {
+            index += 1;
+        }
+        if index >= bytes.len() {
+            break;
+        }
+        let start = index;
+        let mut depth = 0i32;
+        let mut quote: Option<u8> = None;
+        while index < bytes.len() {
+            let byte = bytes[index];
+            if let Some(kind) = quote {
+                if kind == b'"' && byte == b'\\' {
+                    if index + 1 >= bytes.len() {
+                        return Err(unreadable_flow());
+                    }
+                    index += 2;
+                    continue;
+                }
+                if byte == kind {
+                    if kind == b'\'' && bytes.get(index + 1) == Some(&b'\'') {
+                        index += 2;
+                        continue;
+                    }
+                    quote = None;
+                }
+                index += 1;
+                continue;
+            }
+            match byte {
+                b'"' | b'\'' => quote = Some(byte),
+                b'[' | b'{' => depth += 1,
+                b']' | b'}' if depth > 0 => depth -= 1,
+                b',' if depth == 0 => break,
+                _ => {}
+            }
+            index += 1;
+        }
+        if quote.is_some() || depth != 0 {
+            return Err(unreadable_flow());
+        }
+        let mut end = index;
+        while end > start && bytes[end - 1].is_ascii_whitespace() {
+            end -= 1;
+        }
+        if end > start {
+            items.push(inner[start..end].to_string());
+        }
+        if index < bytes.len() && bytes[index] == b',' {
+            index += 1;
+        }
+    }
+    Ok(Some(items))
+}
+
+fn unreadable_flow() -> EditError {
+    FrontmatterError::Yaml("unterminated flow sequence".to_string()).into()
 }
 
 fn block_sequence_end(source: &str, key_end: usize) -> usize {
@@ -670,6 +732,24 @@ Hello\n\
         let missing = "---\ntitle: Ada\n---\n";
         let edited = FrontmatterEdit::append_sequence_item(missing, "aliases", "old-slug").unwrap();
         assert_eq!(edited, "---\ntitle: Ada\naliases: [old-slug]\n---\n");
+    }
+
+    #[test]
+    fn append_sequence_item_keeps_quoted_commas_byte_identical() {
+        let source = "---\ntags: [\"x,y\", \"z\"]\n---\n";
+        let edited = FrontmatterEdit::append_sequence_item(source, "tags", "w").unwrap();
+        assert_eq!(edited, "---\ntags: [\"x,y\", \"z\", w]\n---\n");
+        let with_comma = FrontmatterEdit::append_sequence_item(&edited, "tags", "a,b").unwrap();
+        assert_eq!(with_comma, "---\ntags: [\"x,y\", \"z\", w, \"a,b\"]\n---\n");
+        let again = FrontmatterEdit::append_sequence_item(&with_comma, "tags", "c").unwrap();
+        assert_eq!(again, "---\ntags: [\"x,y\", \"z\", w, \"a,b\", c]\n---\n");
+    }
+
+    #[test]
+    fn append_sequence_item_refuses_an_unterminated_flow_quote() {
+        let source = "---\ntags: [\"x,y\", \"z]\n---\n";
+        let err = FrontmatterEdit::append_sequence_item(source, "tags", "w").unwrap_err();
+        assert!(matches!(err, EditError::Frontmatter(_)));
     }
 
     #[test]

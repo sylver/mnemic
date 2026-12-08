@@ -376,6 +376,89 @@ fn b11_block_scalar_is_usage() {
 }
 
 #[test]
+fn add_keeps_quoted_flow_items_that_contain_commas() {
+    let dir = init(true);
+    let note = dir.path().join("people/n.md");
+    fs::write(
+        &note,
+        "\
+---\n\
+id: \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\n\
+type: person\n\
+schema_version: 1\n\
+title: \"N\"\n\
+created: 2026-11-23T00:00:00Z\n\
+updated: 2026-11-23T00:00:00Z\n\
+created_by: \"t\"\n\
+status: active\n\
+tags: [\"x,y\", \"z\"]\n\
+---\n\
+\n\
+Keep\n",
+    )
+    .unwrap();
+    let added = run(dir.path(), &["set", "n", "--add", "tags=w", "--json"]);
+    assert_eq!(added.status.code(), Some(0), "{}", stderr(&added));
+    assert_eq!(
+        json_value(&added)["data"]["changed"],
+        serde_json::json!(["tags"])
+    );
+    let text = fs::read_to_string(&note).unwrap();
+    assert!(
+        text.contains("tags: [\"x,y\", \"z\", w]\n")
+            || text.contains("tags: [\"x,y\", \"z\", \"w\"]\n"),
+        "{text}"
+    );
+    let got = run(dir.path(), &["get", "n", "--json"]);
+    assert_eq!(got.status.code(), Some(0), "{}", stderr(&got));
+    assert_eq!(
+        json_value(&got)["data"]["frontmatter"]["tags"],
+        serde_json::json!(["x,y", "z", "w"])
+    );
+
+    let comma = run(dir.path(), &["set", "n", "--add", "tags=a,b", "--json"]);
+    assert_eq!(comma.status.code(), Some(0), "{}", stderr(&comma));
+    let next = run(dir.path(), &["set", "n", "--add", "tags=c", "--json"]);
+    assert_eq!(next.status.code(), Some(0), "{}", stderr(&next));
+    let text = fs::read_to_string(&note).unwrap();
+    assert!(text.contains("\"a,b\""), "{text}");
+    assert!(!text.contains("\"a, b\""), "{text}");
+    let got = run(dir.path(), &["get", "n", "--json"]);
+    assert_eq!(
+        json_value(&got)["data"]["frontmatter"]["tags"],
+        serde_json::json!(["x,y", "z", "w", "a,b", "c"])
+    );
+}
+
+#[test]
+fn add_refuses_an_unterminated_flow_item_without_writing() {
+    let dir = init(true);
+    let note = dir.path().join("people/n.md");
+    let original = "\
+---\n\
+id: \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\n\
+type: person\n\
+schema_version: 1\n\
+title: \"N\"\n\
+created: 2026-11-23T00:00:00Z\n\
+updated: 2026-11-23T00:00:00Z\n\
+created_by: \"t\"\n\
+status: active\n\
+tags: [\"x,y\", \"z]\n\
+---\n\
+\n\
+Keep\n";
+    fs::write(&note, original).unwrap();
+    let output = run(
+        dir.path(),
+        &["set", "people/n.md", "--add", "tags=w", "--json"],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(code(&output), "IO");
+    assert_eq!(fs::read_to_string(&note).unwrap(), original);
+}
+
+#[test]
 fn b12_url_flag_and_field_is_usage() {
     let dir = init(true);
     let output = run(
