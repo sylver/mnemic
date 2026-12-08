@@ -310,9 +310,9 @@ fn create_locked(
         }
     };
     let index = VaultIndex::load(root).map_err(|err| match err {
-        crate::check::CheckFatal::Usage(message) | crate::check::CheckFatal::Io(message) => {
-            NewError::Io(message)
-        }
+        crate::check::CheckFatal::Usage(message)
+        | crate::check::CheckFatal::Io(message)
+        | crate::check::CheckFatal::Outside(message) => NewError::Io(message),
     })?;
     let rels = destination_rels(def, draft.slug)?;
     let rel = if def.entry.is_some() {

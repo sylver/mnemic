@@ -138,9 +138,9 @@ fn map_resolve(index: &VaultIndex, query: &str, err: crate::index::ResolveError)
 impl From<crate::check::CheckFatal> for ReadError {
     fn from(err: crate::check::CheckFatal) -> Self {
         match err {
-            crate::check::CheckFatal::Io(message) | crate::check::CheckFatal::Usage(message) => {
-                ReadError::Io(message)
-            }
+            crate::check::CheckFatal::Io(message)
+            | crate::check::CheckFatal::Usage(message)
+            | crate::check::CheckFatal::Outside(message) => ReadError::Io(message),
         }
     }
 }

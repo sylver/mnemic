@@ -70,6 +70,7 @@ pub fn search_vault(root: &Path, request: SearchRequest<'_>) -> Result<SearchDat
     let index = index_vault(root).map_err(|err| match err {
         crate::check::CheckFatal::Io(message) => SearchError::Io(message),
         crate::check::CheckFatal::Usage(message) => SearchError::Usage(message),
+        crate::check::CheckFatal::Outside(message) => SearchError::Io(message),
     })?;
     let mut ranked = Vec::new();
     for note in index.notes() {

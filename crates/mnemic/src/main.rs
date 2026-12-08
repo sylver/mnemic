@@ -1154,6 +1154,11 @@ fn check(path: Option<PathBuf>, json: bool, vault: Option<PathBuf>, fix: bool) -
             fatal_envelope(EnvelopeCode::Usage, message),
             exit_code(EnvelopeCode::Usage),
         ),
+        Err(CheckFatal::Outside(message)) => emit(
+            json,
+            fatal_envelope(EnvelopeCode::OutsideVault, message),
+            exit_code(EnvelopeCode::OutsideVault),
+        ),
         Err(CheckFatal::Io(message)) => emit(
             json,
             fatal_envelope(EnvelopeCode::Io, message),

@@ -311,9 +311,9 @@ fn stamp(clock: &dyn Clock) -> String {
 
 fn index_error(err: crate::check::CheckFatal) -> SetError {
     match err {
-        crate::check::CheckFatal::Usage(message) | crate::check::CheckFatal::Io(message) => {
-            SetError::Io(message)
-        }
+        crate::check::CheckFatal::Usage(message)
+        | crate::check::CheckFatal::Io(message)
+        | crate::check::CheckFatal::Outside(message) => SetError::Io(message),
     }
 }
 
