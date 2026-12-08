@@ -11,6 +11,7 @@ use crate::clock::Clock;
 use crate::contract::{self, CheckEnvelope, FixChange, FixField};
 use crate::edit::FrontmatterEdit;
 use crate::frontmatter::{self, FrontmatterError};
+use crate::new::yaml_string;
 use crate::pack::{self, EntryRules, Pack};
 use crate::ulid::UlidGenerator;
 use crate::vault::Vault;
@@ -159,15 +160,15 @@ fn plan_fix<C: Clock>(
     match frontmatter::parse_note(source) {
         Err(FrontmatterError::Missing) => {
             let id = ids.next(clock);
-            let mut pairs = vec![("id", id.clone())];
+            let mut pairs = vec![("id".to_string(), yaml_string(&id))];
             let mut changes = vec![change(rel, FixField::Id, id)];
             if let Some(type_name) = derived {
                 changes.push(change(rel, FixField::Type, type_name.clone()));
-                pairs.push(("type", type_name));
+                pairs.push(("type".to_string(), yaml_string(&type_name)));
             }
             let fields: Vec<(&str, &str)> = pairs
                 .iter()
-                .map(|(key, value)| (*key, value.as_str()))
+                .map(|(key, value)| (key.as_str(), value.as_str()))
                 .collect();
             let text = FrontmatterEdit::create_block(source, &fields)
                 .map_err(|err| FixError::Io(err.to_string()))?;
@@ -179,13 +180,13 @@ fn plan_fix<C: Clock>(
             let mut changes = Vec::new();
             if !note.values.contains_key("id") {
                 let id = ids.next(clock);
-                text = FrontmatterEdit::insert(&text, "id", &id)
+                text = FrontmatterEdit::insert(&text, "id", &yaml_string(&id))
                     .map_err(|err| FixError::Io(err.to_string()))?;
                 changes.push(change(rel, FixField::Id, id));
             }
             if !note.values.contains_key("type") {
                 if let Some(type_name) = derived {
-                    text = FrontmatterEdit::insert(&text, "type", &type_name)
+                    text = FrontmatterEdit::insert(&text, "type", &yaml_string(&type_name))
                         .map_err(|err| FixError::Io(err.to_string()))?;
                     changes.push(change(rel, FixField::Type, type_name));
                 }
