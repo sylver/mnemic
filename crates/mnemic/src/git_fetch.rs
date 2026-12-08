@@ -32,8 +32,13 @@ pub enum FetchError {
     Failed { stderr: String },
 }
 
-pub fn fetch_package(url: &str, git_ref: &str, subpath: &str) -> Result<Fetched, FetchError> {
-    let dir = temp_dir()?;
+pub fn fetch_package(
+    url: &str,
+    git_ref: &str,
+    subpath: &str,
+    vault: &Path,
+) -> Result<Fetched, FetchError> {
+    let dir = temp_dir(vault)?;
     let _guard = TempDir(dir.clone());
     run(&mut git(&dir, &["init", "--quiet"]))?;
     let fetch = run(&mut git(
@@ -246,6 +251,13 @@ pub fn redact(text: &str) -> String {
                 rest = &rest[end..];
                 continue;
             }
+        } else if let Some((left, right)) = authority.rsplit_once(':') {
+            // `scheme://user:secret` has no host. A numeric suffix is a port.
+            if !left.is_empty() && !right.is_empty() && !right.chars().all(|ch| ch.is_ascii_digit())
+            {
+                rest = &rest[end..];
+                continue;
+            }
         }
         out.push_str(authority);
         rest = &rest[end..];
@@ -257,16 +269,42 @@ pub fn redact(text: &str) -> String {
     out
 }
 
-fn temp_dir() -> Result<PathBuf, FetchError> {
+fn temp_dir(vault: &Path) -> Result<PathBuf, FetchError> {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
-    let dir = std::env::temp_dir().join(format!("mnemic-git-{}-{nanos}", std::process::id()));
+    let parent = temp_parent(vault);
+    if is_inside(&parent, vault) {
+        return Err(FetchError::Failed {
+            stderr: "temporary directory is inside the vault".to_string(),
+        });
+    }
+    let dir = parent.join(format!("mnemic-git-{}-{nanos}", std::process::id()));
     std::fs::create_dir(&dir).map_err(|err| FetchError::Failed {
         stderr: err.to_string(),
     })?;
     Ok(dir)
+}
+
+/// `TMPDIR` inside the vault would put the fetch repository in the vault.
+/// Fall back to `/tmp` when the resolved temp directory is inside `vault`.
+fn temp_parent(vault: &Path) -> PathBuf {
+    let resolved = std::env::temp_dir();
+    if !is_inside(&resolved, vault) {
+        return resolved;
+    }
+    PathBuf::from("/tmp")
+}
+
+fn is_inside(path: &Path, root: &Path) -> bool {
+    let Ok(path) = path.canonicalize() else {
+        return false;
+    };
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    path.starts_with(&root)
 }
 
 struct TempDir(PathBuf);
@@ -301,6 +339,11 @@ mod tests {
         let redacted = redact(text);
         assert!(!redacted.contains("secret"));
         assert!(redacted.contains("https://host/r.git"));
+        let bare = redact("fatal: https://user:secret");
+        assert!(!bare.contains("secret"));
+        assert!(bare.contains("https://"));
+        let port = redact("fatal: https://example.com:443/r.git");
+        assert!(port.contains("example.com:443"));
     }
 
     #[test]
@@ -322,5 +365,18 @@ mod tests {
         assert_eq!(get("GIT_CONFIG_GLOBAL").unwrap(), "/dev/null");
         assert!(get("HOME").is_none());
         assert!(get("GIT_DIR").is_none());
+    }
+
+    #[test]
+    fn temp_parent_leaves_the_vault_when_tmpdir_is_inside_it() {
+        let vault = tempfile::tempdir().expect("vault");
+        let previous = std::env::var_os("TMPDIR");
+        std::env::set_var("TMPDIR", vault.path());
+        let parent = temp_parent(vault.path());
+        match previous {
+            Some(value) => std::env::set_var("TMPDIR", value),
+            None => std::env::remove_var("TMPDIR"),
+        }
+        assert!(!is_inside(&parent, vault.path()));
     }
 }

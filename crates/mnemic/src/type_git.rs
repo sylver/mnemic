@@ -20,7 +20,7 @@ pub fn add_git(source: GitSource, json_output: bool, vault: Option<PathBuf>) -> 
     };
     let requested_ref = source.git_ref.clone();
     let fetch_ref = requested_ref.clone().unwrap_or_else(|| "HEAD".to_string());
-    let fetched = match git_fetch::fetch_package(&source.url, &fetch_ref, &source.path) {
+    let fetched = match git_fetch::fetch_package(&source.url, &fetch_ref, &source.path, &root) {
         Ok(fetched) => fetched,
         Err(err) => return fetch_error(json_output, err),
     };
@@ -166,13 +166,39 @@ fn trust_required(
 }
 
 fn install_as(url: &str, commit: &str, path: &str) -> String {
-    let mut command = format!("mnemic type add {url}@{commit}");
+    let mut command = format!(
+        "mnemic type add {}",
+        shell_quote(&format!("{url}@{commit}"))
+    );
     if !path.is_empty() {
         command.push_str(" --path ");
-        command.push_str(path);
+        command.push_str(&shell_quote(path));
     }
     command.push_str(" --trust");
     command
+}
+
+/// POSIX single quotes for a shell word that is not a safe token.
+fn shell_quote(arg: &str) -> String {
+    if arg.chars().all(|ch| {
+        ch.is_ascii_alphanumeric()
+            || matches!(
+                ch,
+                '-' | '_' | '.' | '/' | ':' | '@' | '%' | '+' | '=' | ','
+            )
+    }) {
+        return arg.to_string();
+    }
+    let mut out = String::from("'");
+    for ch in arg.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
 }
 
 fn fetch_error(json_output: bool, err: FetchError) -> ExitCode {

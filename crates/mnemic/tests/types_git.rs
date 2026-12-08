@@ -510,20 +510,28 @@ fn b12_ext_and_git_schemes_are_usage_and_do_not_run() {
 
 #[test]
 fn b13_password_is_usage_and_is_not_stored() {
-    let vault = tempfile::tempdir().expect("temp");
-    init_vault(vault.path());
-    let output = add(
-        vault.path(),
-        &["type", "add", "https://user:secret@host/r.git", "--json"],
-    );
-    assert_eq!(code(&output), "USAGE", "{output:?}");
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!stdout.contains("secret"));
-    assert!(!stderr.contains("secret"));
-    for (_, bytes) in snapshot(vault.path()) {
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(!text.contains("secret"));
+    let sources = [
+        "https://user:secret@host/r.git",
+        "https://user:secret@example.com",
+        "https://user:secret@example.com%2Forg%2Fr.git",
+        "ssh://user:secret@example.com",
+    ];
+    for source in sources {
+        let vault = tempfile::tempdir().expect("temp");
+        init_vault(vault.path());
+        let output = add(vault.path(), &["type", "add", source, "--json"]);
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !stdout.contains("secret") && !stderr.contains("secret"),
+            "password leaked"
+        );
+        assert_eq!(output.status.code(), Some(2));
+        assert_eq!(code(&output), "USAGE");
+        for (_, bytes) in snapshot(vault.path()) {
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(!text.contains("secret"));
+        }
     }
 }
 
@@ -742,4 +750,94 @@ fn b22_file_url_without_the_hook_is_usage() {
     let output = run(&vault, &["type", "add", &file_url(&repo), "--json"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
     assert_eq!(code(&output), "USAGE");
+}
+
+#[test]
+fn install_as_quotes_a_semicolon_in_the_file_url() {
+    let root = tempfile::tempdir().expect("temp");
+    let marker = root.path().join("payload-ran");
+    let repo = root.path().join(format!("pkg;touch {}", marker.display()));
+    fs::create_dir_all(&repo).unwrap();
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).unwrap();
+    init_vault(&vault);
+    let output = add(&vault, &["type", "add", &file_url(&repo), "--json"]);
+    assert_eq!(code(&output), "TRUST_REQUIRED", "{output:?}");
+    let install_as = json_value(&output)["error"]["details"]["install_as"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let words = posix_words(&install_as);
+    assert!(
+        words
+            .iter()
+            .any(|word| word.contains(';') && word.contains("pkg")),
+        "{words:?}"
+    );
+    assert!(!marker.exists());
+    let bin = assert_cmd::cargo::cargo_bin("mnemic");
+    let command = install_as.replacen("mnemic", &posix_quote(&bin.to_string_lossy()), 1);
+    let status = Command::new("sh")
+        .arg("-c")
+        .arg(&command)
+        .current_dir(&vault)
+        .env("MNEMIC_ALLOW_FILE_SOURCE", "1")
+        .env("XDG_CONFIG_HOME", common::config_home())
+        .env_remove("HOME")
+        .status()
+        .expect("shell");
+    assert!(status.success(), "{command}");
+    assert!(!marker.exists());
+    assert!(vault.join("types/quest.toml").is_file());
+}
+
+fn posix_quote(arg: &str) -> String {
+    format!("'{}'", arg.replace('\'', "'\\''"))
+}
+
+fn posix_words(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut chars = input.chars().peekable();
+    let mut in_word = false;
+    let mut quote = false;
+    while let Some(ch) = chars.next() {
+        if quote {
+            if ch == '\'' {
+                quote = false;
+            } else {
+                word.push(ch);
+                in_word = true;
+            }
+            continue;
+        }
+        if ch == '\'' {
+            quote = true;
+            in_word = true;
+            continue;
+        }
+        if ch == '\\' {
+            if let Some(next) = chars.next() {
+                word.push(next);
+                in_word = true;
+            }
+            continue;
+        }
+        if ch.is_whitespace() {
+            if in_word {
+                out.push(std::mem::take(&mut word));
+                in_word = false;
+            }
+            continue;
+        }
+        word.push(ch);
+        in_word = true;
+    }
+    if in_word {
+        out.push(word);
+    }
+    out
 }

@@ -30,6 +30,9 @@ pub fn parse(
     if source.starts_with('-') {
         return Err("a git source must not start with -".to_string());
     }
+    if has_password(source) {
+        return Err("a git url must not contain a password".to_string());
+    }
     let (url, inline_ref) = split_inline_ref(source);
     if inline_ref.is_some() && git_ref.is_some() {
         return Err("pass the ref either as @ref or as --ref, not both".to_string());
@@ -48,9 +51,6 @@ pub fn parse(
             value.to_string()
         }
     };
-    if has_password(&url) {
-        return Err("a git url must not contain a password".to_string());
-    }
     if !scheme_allowed(&url) {
         return Err(
             "a git source must be https://, ssh://, or scp-style git@host:path".to_string(),
@@ -90,11 +90,17 @@ fn validate_path(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn has_password(url: &str) -> bool {
-    let Some((_, rest)) = url.split_once("://") else {
+/// A password is userinfo containing `:` in the authority of the raw source.
+/// Checked before `@ref` splitting, so `https://user:secret@host` is not read as
+/// a URL of `https://user:secret` plus a ref.
+fn has_password(raw: &str) -> bool {
+    let Some((_, after_scheme)) = raw.split_once("://") else {
         return false;
     };
-    let authority = rest.split('/').next().unwrap_or(rest);
+    let authority = after_scheme
+        .split(['/', '?', '#', ' ', '\t'])
+        .next()
+        .unwrap_or(after_scheme);
     match authority.rsplit_once('@') {
         Some((userinfo, _)) => userinfo.contains(':'),
         None => false,
@@ -158,6 +164,17 @@ mod tests {
     #[test]
     fn password_and_bad_schemes_are_rejected() {
         assert!(parse("https://user:secret@host/r.git", None, None, false).is_err());
+        assert!(parse("https://user:secret@example.com", None, None, false).is_err());
+        assert!(parse(
+            "https://user:secret@example.com%2Forg%2Fr.git",
+            None,
+            None,
+            false
+        )
+        .is_err());
+        assert!(parse("ssh://user:secret@example.com", None, None, false).is_err());
+        let err = parse("https://user:secret@example.com", None, None, false).unwrap_err();
+        assert!(!err.contains("secret"));
         assert!(parse("/tmp/repo", None, None, false).is_err());
         assert!(parse("./x", None, None, false).is_err());
         assert!(parse("http://example.org/r.git", None, None, false).is_err());
