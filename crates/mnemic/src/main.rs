@@ -89,7 +89,12 @@ fn main() -> ExitCode {
             mnemic::cli::TypeCommand::List => type_list(json, vault),
             mnemic::cli::TypeCommand::Add { name } => type_add(name, json, vault),
         },
-        Command::Skill { reference, json } => skill(reference, json),
+        Command::Skill {
+            type_name,
+            reference,
+            json,
+            vault,
+        } => skill(type_name, reference, json, vault),
     }
 }
 
@@ -332,8 +337,20 @@ struct TypeListData<'a> {
     types: &'a [mnemic_core::TypeRow],
 }
 
-fn skill(reference: Option<String>, json: bool) -> ExitCode {
-    let (name, content) = match reference.as_deref() {
+fn skill(
+    type_name: Option<String>,
+    reference: Option<String>,
+    json: bool,
+    vault: Option<PathBuf>,
+) -> ExitCode {
+    if let Some(type_name) = type_name {
+        return skill_type(&type_name, reference.as_deref(), json, vault);
+    }
+    skill_embedded(reference.as_deref(), json)
+}
+
+fn skill_embedded(reference: Option<&str>, json: bool) -> ExitCode {
+    let (name, content) = match reference {
         None => ("SKILL.md", SKILL_MD),
         Some("contract") => ("references/contract.md", SKILL_CONTRACT),
         Some("types") => ("references/types.md", SKILL_TYPES),
@@ -366,6 +383,139 @@ fn skill(reference: Option<String>, json: bool) -> ExitCode {
     } else {
         print!("{content}");
         ExitCode::SUCCESS
+    }
+}
+
+fn skill_type(
+    type_name: &str,
+    reference: Option<&str>,
+    json: bool,
+    vault: Option<PathBuf>,
+) -> ExitCode {
+    if let Some(reference) = reference {
+        if skill_reference_rejected(reference) {
+            return emit(
+                json,
+                fatal_envelope(
+                    EnvelopeCode::Usage,
+                    "reference must be a path relative to skill/",
+                ),
+                exit_code(EnvelopeCode::Usage),
+            );
+        }
+    }
+    let root = match open_command(vault.as_deref(), true, json) {
+        Ok(vault) => vault.root,
+        Err(code) => return code,
+    };
+    match mnemic_core::read_type_skill(&root, type_name, reference) {
+        Ok(file) => emit_type_skill(json, type_name, &file),
+        Err(err) => {
+            let (code, message, details) = fatal_from_skill(err);
+            let envelope = if details.is_empty() {
+                fatal_envelope(code, message)
+            } else {
+                fatal_envelope_with(code, message, details)
+            };
+            emit(json, envelope, exit_code(code))
+        }
+    }
+}
+
+fn skill_reference_rejected(reference: &str) -> bool {
+    if Path::new(reference).is_absolute() {
+        return true;
+    }
+    reference
+        .split('/')
+        .any(|part| part.is_empty() || part == "..")
+}
+
+fn emit_type_skill(json: bool, type_name: &str, file: &mnemic_core::TypeSkillFile) -> ExitCode {
+    if json {
+        let content = match std::str::from_utf8(&file.bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                return emit(
+                    true,
+                    fatal_envelope(
+                        EnvelopeCode::Io,
+                        format!("types/{type_name}/skill/{} is not UTF-8", file.relative),
+                    ),
+                    exit_code(EnvelopeCode::Io),
+                );
+            }
+        };
+        let value = TypeSkillEnvelope {
+            ok: true,
+            data: Some(TypeSkillData {
+                name: &file.relative,
+                version: env!("CARGO_PKG_VERSION"),
+                content,
+                type_name,
+                references: &file.references,
+            }),
+            error: None,
+        };
+        match serde_json::to_string_pretty(&value) {
+            Ok(text) => println!("{text}"),
+            Err(err) => {
+                eprintln!("{err}");
+                return ExitCode::from(1);
+            }
+        }
+        ExitCode::SUCCESS
+    } else {
+        match std::io::Write::write_all(&mut std::io::stdout().lock(), &file.bytes) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::from(1)
+            }
+        }
+    }
+}
+
+fn fatal_from_skill(
+    err: mnemic_core::SkillReadError,
+) -> (EnvelopeCode, String, BTreeMap<String, Value>) {
+    let mut details = BTreeMap::new();
+    match err {
+        mnemic_core::SkillReadError::NotInstalled(name) => {
+            details.insert("reason".to_string(), json!("not_installed"));
+            (
+                EnvelopeCode::NotFound,
+                format!("type {name} is not installed"),
+                details,
+            )
+        }
+        mnemic_core::SkillReadError::NoSkill(name) => {
+            details.insert("reason".to_string(), json!("no_skill"));
+            (
+                EnvelopeCode::NotFound,
+                format!("type {name} has no skill"),
+                details,
+            )
+        }
+        mnemic_core::SkillReadError::NoReference {
+            reference,
+            references,
+        } => {
+            details.insert("reason".to_string(), json!("no_reference"));
+            details.insert(
+                "references".to_string(),
+                Value::Array(references.into_iter().map(Value::String).collect()),
+            );
+            (
+                EnvelopeCode::NotFound,
+                format!("no skill file {reference}"),
+                details,
+            )
+        }
+        mnemic_core::SkillReadError::OutsideVault(message) => {
+            (EnvelopeCode::OutsideVault, message, details)
+        }
+        mnemic_core::SkillReadError::Io(message) => (EnvelopeCode::Io, message, details),
     }
 }
 
@@ -1461,6 +1611,23 @@ struct SkillData<'a> {
     name: &'a str,
     version: &'a str,
     content: &'a str,
+}
+
+#[derive(Serialize)]
+struct TypeSkillEnvelope<'a> {
+    ok: bool,
+    data: Option<TypeSkillData<'a>>,
+    error: Option<Value>,
+}
+
+#[derive(Serialize)]
+struct TypeSkillData<'a> {
+    name: &'a str,
+    version: &'a str,
+    content: &'a str,
+    #[serde(rename = "type")]
+    type_name: &'a str,
+    references: &'a [String],
 }
 
 fn emit(json: bool, envelope: CheckEnvelope, status: i32) -> ExitCode {

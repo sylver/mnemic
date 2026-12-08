@@ -1324,6 +1324,106 @@ fn package_toml_name(path: &str) -> Option<&str> {
     }
 }
 
+/// One regular file from `types/<type>/skill/`, plus every regular file listed there.
+pub struct TypeSkillFile {
+    /// Path of the printed file, relative to `skill/`.
+    pub relative: String,
+    pub bytes: Vec<u8>,
+    /// Every regular file below `skill/`, sorted, relative to `skill/`.
+    pub references: Vec<String>,
+}
+
+#[derive(Debug, Error)]
+pub enum SkillReadError {
+    #[error("{0}")]
+    OutsideVault(String),
+    #[error("{0}")]
+    Io(String),
+    #[error("type {0} is not installed")]
+    NotInstalled(String),
+    #[error("type {0} has no skill")]
+    NoSkill(String),
+    #[error("no skill file {reference}")]
+    NoReference {
+        reference: String,
+        references: Vec<String>,
+    },
+}
+
+/// Read a type skill snapshot from the vault. Does not follow a symlink and does not write.
+pub fn read_type_skill(
+    vault: &Path,
+    name: &str,
+    reference: Option<&str>,
+) -> Result<TypeSkillFile, SkillReadError> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains('\0')
+    {
+        return Err(SkillReadError::OutsideVault(format!(
+            "types/{name} is outside the vault"
+        )));
+    }
+    let files = read_types(vault).map_err(skill_read_error)?;
+    let package_dir = format!("types/{name}");
+    if matches!(files.get(&package_dir), Some(TypeNode::Symlink)) {
+        return Err(SkillReadError::OutsideVault(format!(
+            "{package_dir} is a symlink"
+        )));
+    }
+    let declaration = format!("types/{name}.toml");
+    if !matches!(files.get(&declaration), Some(TypeNode::File(_))) {
+        return Err(SkillReadError::NotInstalled(name.to_string()));
+    }
+    let prefix = format!("types/{name}/skill/");
+    let wanted = reference.unwrap_or("SKILL.md");
+    let mut references = Vec::new();
+    let mut chosen = None;
+    for (path, node) in &files {
+        let Some(rel) = path.strip_prefix(&prefix) else {
+            continue;
+        };
+        if rel.is_empty() {
+            continue;
+        }
+        let TypeNode::File(bytes) = node else {
+            continue;
+        };
+        if rel == wanted {
+            chosen = Some(bytes.clone());
+        }
+        references.push(rel.to_string());
+    }
+    references.sort();
+    match chosen {
+        Some(bytes) => Ok(TypeSkillFile {
+            relative: wanted.to_string(),
+            bytes,
+            references,
+        }),
+        None if reference.is_none() => Err(SkillReadError::NoSkill(name.to_string())),
+        None => Err(SkillReadError::NoReference {
+            reference: wanted.to_string(),
+            references,
+        }),
+    }
+}
+
+fn skill_read_error(err: ListError) -> SkillReadError {
+    match err {
+        ListError::Io(message)
+            if message.contains("symlink") || message.contains("outside the vault") =>
+        {
+            SkillReadError::OutsideVault(message)
+        }
+        ListError::Io(message) => SkillReadError::Io(message),
+        ListError::Pack(err) => SkillReadError::Io(err.to_string()),
+    }
+}
+
 fn read_types(root: &Path) -> Result<BTreeMap<String, TypeNode>, ListError> {
     let dir = root.join("types");
     match fs::symlink_metadata(&dir) {

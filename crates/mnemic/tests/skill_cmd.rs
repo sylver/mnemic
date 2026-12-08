@@ -1,10 +1,12 @@
 mod common;
 
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use clap::CommandFactory;
 use mnemic::cli::Cli;
+use serde_json::Value;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -17,9 +19,62 @@ fn skill_text() -> String {
 
 fn run(args: &[&str]) -> Output {
     let dir = tempfile::tempdir().expect("temp dir");
+    run_in(dir.path(), args)
+}
+
+fn run_in(dir: &Path, args: &[&str]) -> Output {
     let mut command = common::mnemic();
-    command.current_dir(dir.path());
+    command.current_dir(dir);
     command.args(args).output().expect("run mnemic")
+}
+
+fn init(dir: &Path) {
+    let output = run_in(dir, &["init", "--json", "--as", "tester"]);
+    assert!(output.status.success(), "{output:?}");
+}
+
+fn install_shadow(dir: &Path) {
+    init(dir);
+    let output = run_in(dir, &["type", "add", "shadow", "--json"]);
+    assert!(output.status.success(), "{output:?}");
+}
+
+fn vault_skill(dir: &Path, rel: &str) -> Vec<u8> {
+    fs::read(dir.join("types/shadow/skill").join(rel)).unwrap_or_else(|err| panic!("{rel}: {err}"))
+}
+
+fn regular_skill_files(dir: &Path) -> Vec<String> {
+    let root = dir.join("types/shadow/skill");
+    let mut out = Vec::new();
+    walk_regular(&root, &root, &mut out);
+    out.sort();
+    out
+}
+
+fn walk_regular(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    for entry in fs::read_dir(dir).expect("skill dir") {
+        let entry = entry.expect("entry");
+        let kind = entry.file_type().expect("kind");
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
+            walk_regular(root, &entry.path(), out);
+        } else if kind.is_file() {
+            let rel = entry
+                .path()
+                .strip_prefix(root)
+                .expect("prefix")
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(rel);
+        }
+    }
+}
+
+fn json_value(output: &Output) -> Value {
+    let stdout = String::from_utf8(output.stdout.clone()).expect("utf-8");
+    serde_json::from_str(&stdout).unwrap_or_else(|err| panic!("{err}: {stdout}"))
 }
 
 fn reference_text(name: &str) -> String {
@@ -66,6 +121,186 @@ fn skill_unknown_reference_is_usage() {
     assert!(value["data"].is_null());
     assert_eq!(value["error"]["code"], "USAGE");
     insta::assert_snapshot!(stdout);
+}
+
+#[test]
+fn skill_type_prints_vault_snapshot() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let output = run_in(dir.path(), &["skill", "shadow"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, vault_skill(dir.path(), "SKILL.md"));
+}
+
+#[test]
+fn skill_type_reference_prints_that_file() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let output = run_in(dir.path(), &["skill", "shadow", "--reference", "FILTER.md"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, vault_skill(dir.path(), "FILTER.md"));
+}
+
+#[test]
+fn skill_type_json_reports_type_name_and_references() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let output = run_in(dir.path(), &["skill", "shadow", "--json"]);
+    assert!(output.status.success(), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["ok"], true);
+    assert!(value["error"].is_null());
+    assert_eq!(value["data"]["type"], "shadow");
+    assert_eq!(value["data"]["name"], "SKILL.md");
+    assert_eq!(value["data"]["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(
+        value["data"]["content"].as_str().expect("content"),
+        String::from_utf8(vault_skill(dir.path(), "SKILL.md")).expect("utf-8")
+    );
+    let references: Vec<String> = value["data"]["references"]
+        .as_array()
+        .expect("references")
+        .iter()
+        .map(|item| item.as_str().expect("path").to_string())
+        .collect();
+    assert_eq!(references, regular_skill_files(dir.path()));
+}
+
+#[test]
+fn skill_type_prints_edited_vault_bytes() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let path = dir.path().join("types/shadow/skill/SKILL.md");
+    let mut bytes = fs::read(&path).expect("skill");
+    bytes.extend_from_slice(b"\nlocal edit\n");
+    fs::write(&path, &bytes).expect("edit");
+    let output = run_in(dir.path(), &["skill", "shadow"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, bytes);
+}
+
+#[test]
+fn skill_missing_type_is_not_installed() {
+    let dir = tempfile::tempdir().expect("temp");
+    init(dir.path());
+    let output = run_in(dir.path(), &["skill", "nope", "--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    let value = json_value(&output);
+    assert_eq!(value["ok"], false);
+    assert!(value["data"].is_null());
+    assert_eq!(value["error"]["code"], "NOT_FOUND");
+    assert_eq!(value["error"]["details"]["reason"], "not_installed");
+}
+
+#[test]
+fn skill_type_without_skill_dir_is_no_skill() {
+    let dir = tempfile::tempdir().expect("temp");
+    init(dir.path());
+    fs::create_dir_all(dir.path().join("types")).expect("types");
+    fs::write(dir.path().join("types/quest.toml"), b"schema_version = 1\n").expect("decl");
+    let output = run_in(dir.path(), &["skill", "quest", "--json"]);
+    assert_eq!(output.status.code(), Some(2));
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "NOT_FOUND");
+    assert_eq!(value["error"]["details"]["reason"], "no_skill");
+}
+
+#[test]
+fn skill_missing_reference_lists_files() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let output = run_in(
+        dir.path(),
+        &["skill", "shadow", "--reference", "nope.md", "--json"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "NOT_FOUND");
+    assert_eq!(value["error"]["details"]["reason"], "no_reference");
+    let references: Vec<String> = value["error"]["details"]["references"]
+        .as_array()
+        .expect("references")
+        .iter()
+        .map(|item| item.as_str().expect("path").to_string())
+        .collect();
+    assert_eq!(references, regular_skill_files(dir.path()));
+}
+
+#[test]
+fn skill_reference_parent_is_usage() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let output = run_in(
+        dir.path(),
+        &["skill", "shadow", "--reference", "../shadow.toml", "--json"],
+    );
+    assert_eq!(output.status.code(), Some(2));
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "USAGE");
+    assert!(value["data"].is_null());
+}
+
+#[test]
+fn skill_symlink_under_skill_is_not_listed_or_read() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let outside = tempfile::tempdir().expect("outside");
+    let secret = outside.path().join("secret.md");
+    let secret_bytes = b"secret-bytes-not-from-the-vault";
+    fs::write(&secret, secret_bytes).expect("secret");
+    std::os::unix::fs::symlink(&secret, dir.path().join("types/shadow/skill/SECRET.md"))
+        .expect("symlink");
+    let output = run_in(
+        dir.path(),
+        &["skill", "shadow", "--reference", "SECRET.md", "--json"],
+    );
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["error"]["code"], "NOT_FOUND");
+    assert_eq!(value["error"]["details"]["reason"], "no_reference");
+    let references = value["error"]["details"]["references"]
+        .as_array()
+        .expect("references");
+    assert!(references.iter().all(|item| item != "SECRET.md"));
+    assert!(!output
+        .stdout
+        .windows(secret_bytes.len())
+        .any(|window| window == secret_bytes));
+    assert!(!output
+        .stderr
+        .windows(secret_bytes.len())
+        .any(|window| window == secret_bytes));
+    let listed = run_in(dir.path(), &["skill", "shadow", "--json"]);
+    assert!(listed.status.success(), "{listed:?}");
+    let listed = json_value(&listed);
+    assert!(listed["data"]["references"]
+        .as_array()
+        .expect("references")
+        .iter()
+        .all(|item| item != "SECRET.md"));
+}
+
+#[test]
+fn skill_type_from_subdirectory_resolves_the_vault() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let child = dir.path().join("nested");
+    fs::create_dir(&child).expect("child");
+    let output = run_in(&child, &["skill", "shadow"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, vault_skill(dir.path(), "SKILL.md"));
+}
+
+#[test]
+fn skill_reference_types_still_prints_core_types() {
+    let dir = tempfile::tempdir().expect("temp");
+    install_shadow(dir.path());
+    let output = run_in(dir.path(), &["skill", "--reference", "types"]);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        output.stdout,
+        reference_text("references/types.md").as_bytes()
+    );
 }
 
 #[test]

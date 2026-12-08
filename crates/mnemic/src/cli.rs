@@ -176,13 +176,31 @@ pub enum Command {
         #[command(subcommand)]
         command: TypeCommand,
     },
-    /// Print the embedded agent skill, or one reference file. Works outside a vault. --reference contract prints the generated contract. --reference types prints the core types.
+    /// Print the embedded agent skill, or a type's vault skill snapshot.
+    #[command(
+        long_about = "Print the embedded agent skill, or a type's vault skill snapshot.\n\n\
+            With no type, this prints the embedded mnemic skill and does not open a vault. \
+            --vault is ignored. No --reference prints SKILL.md. --reference contract prints \
+            references/contract.md. --reference types prints references/types.md.\n\n\
+            With a type, this prints types/<type>/skill/ from the vault. It is read-only. \
+            It does not take the write lock and it does not write. No --reference prints \
+            skill/SKILL.md. --reference names another file by its path relative to skill/ \
+            (for example FILTER.md). --vault selects the vault. Without --vault, resolution \
+            is the current directory, then parents, then the use default.\n\n\
+            A symlink under skill/ is not followed and is not listed."
+    )]
     Skill {
-        /// Reference to print: `contract` (generated contract) or `types` (core types). Omit to print SKILL.md. Works outside a vault.
-        #[arg(long, value_name = "contract|types")]
+        /// Type name. Prints that type's skill snapshot from the vault. Omit to print the embedded mnemic skill.
+        #[arg(value_name = "type")]
+        type_name: Option<String>,
+        /// Without a type: `contract` or `types`. With a type: a path relative to that type's skill directory.
+        #[arg(long, value_name = "name")]
         reference: Option<String>,
         #[arg(long, help = JSON_HELP)]
         json: bool,
+        /// Vault root. Used only when a type is given. --vault is exact (no walk). Without it, resolution is the current directory, then parents, then the use default.
+        #[arg(long)]
+        vault: Option<PathBuf>,
     },
 }
 

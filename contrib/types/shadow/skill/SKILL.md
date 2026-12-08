@@ -15,7 +15,7 @@ One mode per run. The modes are install, create, refresh, and consult. End every
 
 ## Install
 
-Run `mnemic type add shadow` when the vault should gain the shadow type: the declaration, the skill snapshot, and the provenance file, under the write lock. A file that already matches is left in place. A file that differs stops the install until that file is deleted. Usage is `mnemic type add --help`.
+Run `mnemic type add shadow` when the vault should gain the shadow type: the declaration, the skill snapshot, and the provenance file, under the write lock. A file that already matches is left in place. A file that differs stops the install until that file is deleted. Then `mnemic skill shadow` prints this skill from the vault. Usage is `mnemic type add --help`.
 
 ## Create
 

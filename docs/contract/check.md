@@ -174,8 +174,20 @@ Success is `ok: true`, `error: null`, exit 0, and `data` with `name`, `source` (
 
 ### mnemic skill
 
-`mnemic skill [--reference <contract|types>] [--json]` prints the embedded agent skill. It does not open a vault. No `--reference` prints `SKILL.md`. `--reference contract` prints `references/contract.md`. `--reference types` prints `references/types.md`.
+`mnemic skill [<type>] [--reference <name>] [--json] [--vault <dir>]` prints an agent skill.
 
-Success is `ok: true`, `error: null`, exit 0. Text output is the file bytes. `--json` `data` has `name`, `version`, and `content`. `name` is `SKILL.md` or `references/<name>.md`. `version` is the CLI version. `content` is the file text.
+With no `<type>`, it prints the embedded mnemic skill and does not open a vault. `--vault` is ignored. No `--reference` prints `SKILL.md`. `--reference contract` prints `references/contract.md`. `--reference types` prints `references/types.md`.
 
-An unknown `--reference` value is `USAGE`, exit 2, `data: null`.
+Success for that form is `ok: true`, `error: null`, exit 0. Text output is the file bytes. `--json` `data` has `name`, `version`, and `content`. `name` is `SKILL.md` or `references/<name>.md`. `version` is the CLI version. `content` is the file text.
+
+An unknown `--reference` value, when no type is given, is `USAGE`, exit 2, `data: null`.
+
+With `<type>`, it prints the vault snapshot under `types/<type>/skill/`. The read goes through the confined reader. It does not take the write lock and it does not write. `--vault <dir>` selects the vault. Without `--vault`, resolution is the current directory, then parents, then the use default. No `--reference` prints `skill/SKILL.md`. `--reference <name>` prints another file below `skill/`, named by its path relative to `skill/` (for example `FILTER.md`).
+
+Success for that form is `ok: true`, `error: null`, exit 0. Text output is the file bytes. `--json` `data` has `name`, `version`, `content`, `type`, and `references`. `name` is the file's path relative to `skill/`. `version` is the CLI version. `content` is the file text. `type` is the type name. `references` lists every regular file below `skill/`, sorted, as paths relative to `skill/`.
+
+`NOT_FOUND` means there is no `types/<type>.toml` (`error.details.reason` `not_installed`), there is no `skill/SKILL.md` (`error.details.reason` `no_skill`), or `--reference` names no regular file below `skill/` (`error.details.reason` `no_reference`). `no_reference` also sets `error.details.references` to that same sorted list. A symlink under `skill/` is not followed, is not listed, and is `no_reference`. Exit 2.
+
+`USAGE` means `--reference` is absolute, contains a `..` component, or contains an empty component. Exit 2.
+
+`OUTSIDE_VAULT` means `types` or `types/<type>` is a symlink or leaves the vault. Exit 2. `VAULT_NOT_FOUND` exits 2. `IO` exits 1.
