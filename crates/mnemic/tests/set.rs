@@ -459,6 +459,76 @@ Keep\n";
 }
 
 #[test]
+fn missing_updated_is_inserted_on_a_write_and_left_alone_on_a_noop() {
+    let dir = init(true);
+    let note = dir.path().join("inbox/a.md");
+    let bare = "\
+---\n\
+id: \"01ARZ3NDEKTSV4RRFFQ69G5FAV\"\n\
+type: note\n\
+schema_version: 1\n\
+title: A\n\
+created: 2026-11-23T00:00:00Z\n\
+created_by: \"t\"\n\
+status: active\n\
+---\n\
+\n\
+Body\n";
+    fs::write(&note, bare).unwrap();
+    let modified = fs::metadata(&note).unwrap().modified().unwrap();
+    let noop = run(dir.path(), &["set", "a", "--field", "title=A", "--json"]);
+    assert_eq!(noop.status.code(), Some(0), "{}", stderr(&noop));
+    let noop_body = json_value(&noop);
+    assert_eq!(noop_body["ok"], true);
+    assert_eq!(noop_body["data"]["noop"], true);
+    assert_eq!(fs::read_to_string(&note).unwrap(), bare);
+    assert_eq!(fs::metadata(&note).unwrap().modified().unwrap(), modified);
+
+    let present = bare.replace(
+        "status: active\n",
+        "status: active\nupdated: 2026-11-23T00:00:00Z\n",
+    );
+    fs::write(&note, &present).unwrap();
+    let replaced = run(dir.path(), &["set", "a", "--field", "title=B", "--json"]);
+    assert_eq!(replaced.status.code(), Some(0), "{}", stderr(&replaced));
+    let replaced_body = json_value(&replaced);
+    assert_eq!(replaced_body["data"]["noop"], false);
+    assert_eq!(
+        replaced_body["data"]["changed"],
+        serde_json::json!(["title"])
+    );
+    let after_replace = fs::read_to_string(&note).unwrap();
+    let updated = updated_line(&after_replace);
+    assert!(updated.starts_with("updated: "));
+    assert_ne!(updated, "updated: 2026-11-23T00:00:00Z");
+    assert!(after_replace.contains("title: \"B\"\n") || after_replace.contains("title: B\n"));
+
+    fs::write(&note, bare).unwrap();
+    let missing = run(dir.path(), &["set", "a", "--field", "title=B", "--json"]);
+    assert_eq!(missing.status.code(), Some(0), "{}", stderr(&missing));
+    let missing_body = json_value(&missing);
+    assert_eq!(missing_body["ok"], true);
+    assert_eq!(missing_body["data"]["noop"], false);
+    assert_eq!(
+        missing_body["data"]["changed"],
+        serde_json::json!(["title"])
+    );
+    let written = fs::read_to_string(&note).unwrap();
+    assert!(updated_line(&written).starts_with("updated: 20"));
+    assert!(written.contains("title:"));
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{}", stderr(&check));
+    assert_eq!(json_value(&check)["ok"], true);
+}
+
+fn updated_line(text: &str) -> String {
+    text.lines()
+        .find(|line| line.starts_with("updated:"))
+        .unwrap_or("")
+        .to_string()
+}
+
+#[test]
 fn b12_url_flag_and_field_is_usage() {
     let dir = init(true);
     let output = run(

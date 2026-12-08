@@ -179,7 +179,7 @@ fn set_locked(
             changed,
         });
     }
-    let stamped = FrontmatterEdit::replace(&text, "updated", &stamp(clock))
+    let stamped = FrontmatterEdit::replace_or_insert(&text, "updated", &stamp(clock))
         .map_err(|err| SetError::Io(format!("updated: {err}")))?;
     txn.atomic_write(&full, stamped.as_bytes())
         .map_err(|err| SetError::Io(err.to_string()))?;
