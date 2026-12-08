@@ -132,10 +132,14 @@ jobs:
         run: |
           set -euo pipefail
           version="0.22.1"
+          # A version bump needs a new hash of the matching release asset.
+          sha256="13f7e825e9cb811c2f8de63f29b0f45851dfb53004029f0f2501af524728364d"
           archive="cargo-deny-${version}-x86_64-unknown-linux-musl.tar.gz"
           url="https://github.com/EmbarkStudios/cargo-deny/releases/download/${version}/${archive}"
-          curl --proto '=https' --tlsv1.2 --retry 5 --retry-connrefused --location --silent --show-error --fail "$url" \
-            | tar -xz -C "$RUNNER_TEMP"
+          tarball="${RUNNER_TEMP}/${archive}"
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-connrefused --location --silent --show-error --fail --output "$tarball" "$url"
+          echo "${sha256}  ${tarball}" | sha256sum -c -
+          tar -xz -C "$RUNNER_TEMP" -f "$tarball"
           install "${RUNNER_TEMP}/cargo-deny-${version}-x86_64-unknown-linux-musl/cargo-deny" /usr/local/bin/cargo-deny
           cargo deny --version
       - name: Check advisories and licenses
