@@ -1424,7 +1424,29 @@ fn use_clear(json: bool) -> ExitCode {
             report.default = None;
             emit_use(json, &report, false)
         }
-        Err(err) => emit_open(json, err),
+        Err(err) => match user_config::read(&config) {
+            // The binding is already gone. A cwd vault that cannot be opened
+            // does not turn that success into an error. `vault` and `source`
+            // stay null. A user-config read failure is still an error.
+            Ok(_) => {
+                let report = UseReport {
+                    vault: None,
+                    source: None,
+                    default: None,
+                    config: Some(config.display().to_string()),
+                    changed,
+                };
+                emit_use(json, &report, false)
+            }
+            Err(message) => emit_open(
+                json,
+                OpenError {
+                    code: err.code,
+                    message,
+                    details: err.details,
+                },
+            ),
+        },
     }
 }
 
