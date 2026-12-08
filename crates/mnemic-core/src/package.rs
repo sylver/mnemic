@@ -830,6 +830,355 @@ pub enum ListError {
     Io(String),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AddAction {
+    Written,
+    Unchanged,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AddFile {
+    pub path: String,
+    pub action: AddAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AddSuccess {
+    pub name: String,
+    pub source: RowSource,
+    pub changed: bool,
+    pub adopted: bool,
+    pub has_skill: bool,
+    pub provenance: AddAction,
+    pub files: Vec<AddFile>,
+}
+
+#[derive(Debug, Error)]
+pub enum AddError {
+    #[error(
+        "{} differs from the official file. Delete it, or run type update when the type is managed.",
+        paths.join(", ")
+    )]
+    DestExists { paths: Vec<String> },
+    #[error("adding {name} would make the pack invalid: {reason}")]
+    InvalidPackage { name: String, reason: String },
+    #[error("{0}")]
+    OutsideVault(String),
+    #[error("lock held by pid {pid} since {}", since_secs(.since))]
+    LockHeld {
+        pid: u32,
+        since: std::time::SystemTime,
+    },
+    #[error("{0}")]
+    Io(String),
+    #[error(transparent)]
+    Pack(#[from] crate::pack::PackError),
+}
+
+fn since_secs(since: &std::time::SystemTime) -> u64 {
+    since
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or(0)
+}
+
+/// Install one embedded official package under the write lock.
+///
+/// Plans every file, refuses the whole add on any difference, checks that the
+/// pack still loads, then writes skill files, the declaration, and `package.toml`.
+pub fn add_official_type(
+    vault: &Path,
+    name: &str,
+    embedded: &[EmbeddedFile<'_>],
+    mnemic_version: &str,
+    lock_timeout: std::time::Duration,
+) -> Result<AddSuccess, AddError> {
+    let entries: Vec<PackageEntry<'_>> = embedded
+        .iter()
+        .map(|file| PackageEntry {
+            path: file.path,
+            body: PackageBody::File(file.bytes),
+        })
+        .collect();
+    let package = read_package(&entries).map_err(|err| AddError::InvalidPackage {
+        name: name.to_string(),
+        reason: err.to_string(),
+    })?;
+    if package.name != name {
+        return Err(AddError::InvalidPackage {
+            name: name.to_string(),
+            reason: format!("embedded package is named {}", package.name),
+        });
+    }
+    match crate::write::with_write_lock(vault, lock_timeout, |txn| {
+        Ok(add_locked(vault, txn, name, &package, mnemic_version))
+    }) {
+        Ok(Ok(result)) => Ok(result),
+        Ok(Err(err)) => Err(err),
+        Err(err) => Err(add_lock_error(err)),
+    }
+}
+
+fn add_lock_error(err: crate::Error) -> AddError {
+    match err {
+        crate::Error::LockHeld { pid, since } => AddError::LockHeld { pid, since },
+        crate::Error::Io(err) => AddError::Io(err.to_string()),
+        crate::Error::Empty(name) => AddError::Io(format!("{name} is empty")),
+    }
+}
+
+fn add_locked(
+    vault: &Path,
+    txn: &crate::write::WriteTxn,
+    name: &str,
+    package: &Package<'_>,
+    mnemic_version: &str,
+) -> Result<AddSuccess, AddError> {
+    guard_type_dirs(vault, name)?;
+    let existing = read_types(vault).map_err(|err| AddError::Io(err.to_string()))?;
+    let declaration = package
+        .files
+        .iter()
+        .find(|file| file.path == format!("{name}.toml"))
+        .ok_or_else(|| AddError::InvalidPackage {
+            name: name.to_string(),
+            reason: format!("{name}.toml is missing from the embedded package"),
+        })?;
+    let declaration_text =
+        std::str::from_utf8(declaration.bytes).map_err(|_| AddError::InvalidPackage {
+            name: name.to_string(),
+            reason: format!("{name}.toml is not UTF-8"),
+        })?;
+    let mut recorded = Vec::new();
+    let mut skills = Vec::new();
+    let mut declaration_plan = None;
+    for file in &package.files {
+        let rel = vault_package_path(name, file.path);
+        recorded.push(ProvenanceFile {
+            path: rel.clone(),
+            sha256: file.sha256.clone(),
+        });
+        let planned = Planned {
+            rel,
+            bytes: file.bytes,
+        };
+        if file.path.starts_with("skill/") {
+            skills.push(planned);
+        } else {
+            declaration_plan = Some(planned);
+        }
+    }
+    skills.sort_by(|left, right| left.rel.cmp(&right.rel));
+    let mut planned = skills;
+    if let Some(declaration_plan) = declaration_plan {
+        planned.push(declaration_plan);
+    }
+    recorded.sort_by(|left, right| left.path.cmp(&right.path));
+    let provenance = Provenance {
+        name: name.to_string(),
+        source: ProvenanceSource::Official {
+            mnemic_version: mnemic_version.to_string(),
+        },
+        files: recorded,
+    };
+    let provenance_text = render_provenance(&provenance);
+    let package_rel = format!("types/{name}/package.toml");
+    planned.push(Planned {
+        rel: package_rel.clone(),
+        bytes: provenance_text.as_bytes(),
+    });
+
+    let mut conflicts = Vec::new();
+    let mut actions = Vec::new();
+    for file in &planned {
+        match plan_file(&existing, &file.rel, file.bytes) {
+            Plan::Write => actions.push(AddAction::Written),
+            Plan::Same => actions.push(AddAction::Unchanged),
+            Plan::Conflict => conflicts.push(file.rel.clone()),
+        }
+    }
+    if !conflicts.is_empty() {
+        conflicts.sort();
+        return Err(AddError::DestExists { paths: conflicts });
+    }
+    let current = crate::pack::resolve_pack(vault)?;
+    let addition = crate::pack::load_pack([(name, declaration_text)]).map_err(|err| {
+        AddError::InvalidPackage {
+            name: name.to_string(),
+            reason: err.to_string(),
+        }
+    })?;
+    current
+        .overlay(addition)
+        .map_err(|err| AddError::InvalidPackage {
+            name: name.to_string(),
+            reason: err.to_string(),
+        })?;
+
+    let decl_rel = format!("types/{name}.toml");
+    let adopted = matches!(
+        existing.get(&decl_rel),
+        Some(TypeNode::File(bytes)) if bytes.as_slice() == declaration.bytes
+    ) && !existing.contains_key(&package_rel);
+
+    for (file, action) in planned.iter().zip(actions.iter()) {
+        if *action == AddAction::Written {
+            let parent = parent_rel(&file.rel);
+            if !parent.is_empty() {
+                ensure_dir_inside(vault, parent)?;
+            }
+            let path = vault.join(&file.rel);
+            txn.atomic_write(&path, file.bytes)
+                .map_err(add_lock_error)?;
+        }
+    }
+
+    let files: Vec<AddFile> = planned
+        .iter()
+        .zip(actions.iter())
+        .map(|(file, action)| AddFile {
+            path: file.rel.clone(),
+            action: action.clone(),
+        })
+        .collect();
+    let provenance_action = files
+        .iter()
+        .find(|file| file.path == package_rel)
+        .map(|file| file.action.clone())
+        .unwrap_or(AddAction::Written);
+    let changed = actions.contains(&AddAction::Written);
+    Ok(AddSuccess {
+        name: name.to_string(),
+        source: RowSource::Official {
+            mnemic_version: mnemic_version.to_string(),
+        },
+        changed,
+        adopted,
+        has_skill: package
+            .files
+            .iter()
+            .any(|file| file.path.starts_with("skill/")),
+        provenance: provenance_action,
+        files,
+    })
+}
+
+struct Planned<'a> {
+    rel: String,
+    bytes: &'a [u8],
+}
+
+enum Plan {
+    Write,
+    Same,
+    Conflict,
+}
+
+fn plan_file(existing: &BTreeMap<String, TypeNode>, rel: &str, bytes: &[u8]) -> Plan {
+    match existing.get(rel) {
+        None => Plan::Write,
+        Some(TypeNode::File(got)) if got.as_slice() == bytes => Plan::Same,
+        Some(_) => Plan::Conflict,
+    }
+}
+
+fn vault_package_path(name: &str, package_path: &str) -> String {
+    if package_path == format!("{name}.toml") {
+        format!("types/{package_path}")
+    } else {
+        format!("types/{name}/{package_path}")
+    }
+}
+
+fn parent_rel(rel: &str) -> &str {
+    match rel.rfind('/') {
+        Some(index) => &rel[..index],
+        None => "",
+    }
+}
+
+fn guard_type_dirs(root: &Path, name: &str) -> Result<(), AddError> {
+    let types = root.join("types");
+    match fs::symlink_metadata(&types) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(AddError::Io(err.to_string())),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            return Err(AddError::OutsideVault("types is a symlink".to_string()));
+        }
+        Ok(meta) if !meta.is_dir() => {
+            return Err(AddError::Io("types is not a directory".to_string()));
+        }
+        Ok(_) => {
+            if crate::vault::canonicalize_within(root, &types).is_err() {
+                return Err(AddError::OutsideVault(
+                    "types is outside the vault".to_string(),
+                ));
+            }
+        }
+    }
+    let package_dir = types.join(name);
+    match fs::symlink_metadata(&package_dir) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(AddError::Io(err.to_string())),
+        Ok(meta) if meta.file_type().is_symlink() => {
+            Err(AddError::OutsideVault(format!("types/{name} is a symlink")))
+        }
+        Ok(meta) if meta.is_dir() => {
+            if crate::vault::canonicalize_within(root, &package_dir).is_err() {
+                Err(AddError::OutsideVault(format!(
+                    "types/{name} is outside the vault"
+                )))
+            } else {
+                Ok(())
+            }
+        }
+        Ok(meta) if meta.is_file() => Err(AddError::DestExists {
+            paths: vec![format!("types/{name}")],
+        }),
+        Ok(_) => Err(AddError::OutsideVault(format!(
+            "types/{name} is not a directory"
+        ))),
+    }
+}
+
+fn ensure_dir_inside(root: &Path, rel: &str) -> Result<(), AddError> {
+    let mut cursor = root.to_path_buf();
+    let mut walked = String::new();
+    for component in rel.split('/') {
+        if component.is_empty() || component == "." || component == ".." {
+            return Err(AddError::OutsideVault(format!(
+                "{rel} is outside the vault"
+            )));
+        }
+        if !walked.is_empty() {
+            walked.push('/');
+        }
+        walked.push_str(component);
+        cursor.push(component);
+        match fs::symlink_metadata(&cursor) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                fs::create_dir(&cursor).map_err(|err| AddError::Io(err.to_string()))?;
+            }
+            Err(err) => return Err(AddError::Io(err.to_string())),
+            Ok(meta) if meta.file_type().is_symlink() => {
+                return Err(AddError::OutsideVault(format!("{walked} is a symlink")));
+            }
+            Ok(meta) if meta.is_dir() => {
+                if crate::vault::canonicalize_within(root, &cursor).is_err() {
+                    return Err(AddError::OutsideVault(format!(
+                        "{walked} is outside the vault"
+                    )));
+                }
+            }
+            Ok(_) => {
+                return Err(AddError::Io(format!("{walked} is not a directory")));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Read `types/` and classify every custom type. Does not create or write anything.
 pub fn list_types(
     vault: &Path,
@@ -950,6 +1299,7 @@ fn classify_vault(
 
 enum TypeNode {
     File(Vec<u8>),
+    Directory,
     Symlink,
     Unreadable(Option<String>),
 }
@@ -1018,6 +1368,7 @@ fn read_tree(
             if crate::vault::canonicalize_within(root, &path).is_err() {
                 return Err(ListError::Io(format!("{rel} is outside the vault")));
             }
+            out.insert(rel.clone(), TypeNode::Directory);
             read_tree(root, &path, &rel, out)?;
             continue;
         }

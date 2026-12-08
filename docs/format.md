@@ -182,7 +182,7 @@ A new name adds a custom type. The same name replaces the built-in declaration w
 
 `check` validates custom fields the same way it validates built-in fields. A required field that is absent is `MISSING_FIELD`. A link on a field with `target` that does not resolve is `BROKEN_LINK`. `check` does not validate `state` values, the `date` kind, or that a resolved link target has the named type. Unknown keys are kept.
 
-Optional managed types ship under `contrib/types/<name>/`. The shadow type ships at `contrib/types/shadow/`. They are never installed by default. `init` never copies from `contrib/`. The binary embeds those packages. See [Custom type packages](#custom-type-packages). A vault can still opt in by copying `shadow.toml` into `<vault>/types/` when the file is missing. Leave the vault file when its bytes match the shipped file. Never overwrite a file that differs. Report that path instead. Commit the copied file with the vault.
+Optional managed types ship under `contrib/types/<name>/`. The shadow type ships at `contrib/types/shadow/`. They are never installed by default. `init` never copies from `contrib/`. The binary embeds those packages. See [Custom type packages](#custom-type-packages). `mnemic type add <name>` installs one embedded official type into the vault.
 
 ## Custom type packages
 
@@ -232,6 +232,16 @@ sha256 = "<64 hex>"
 `edited` wins over `outdated`. `upstream` (`same`, `newer`, `unknown`) is on every installed row. `source` is null for `unmanaged`. `commit` is null for official. Core built-in types are not listed. A built-in name overlaid by `types/<name>.toml` is `unmanaged`.
 
 A `*.md` file directly under `types/` is still `INVALID_PACK`. Files under `types/<name>/` are not notes. `check` does not report package status. `search` does not return skill text.
+
+`mnemic type add <name> [--json] [--vault <dir>]` installs one embedded official type. The name matches `[a-z0-9][a-z0-9_-]*`. Any other argument is `USAGE`: git sources are not supported yet.
+
+Inside the write lock the command resolves the pack with `resolve_pack` and plans `types/<name>.toml`, every file under `types/<name>/skill/`, and `types/<name>/package.toml`. A missing file is written. An identical regular file is left unchanged. A path that exists and is not that regular file, including a directory, is `DEST_EXISTS`. One conflict refuses the whole add and writes nothing, including directories that were not already there. A vault pack that does not load is `CHECK_FAILED` with `INVALID_PACK`, the same shape `check` uses, and writes nothing. The new declaration is overlaid with `load_pack` and `Pack::overlay`. A result that would not load is `INVALID_PACKAGE` (`error.details.name`, `error.details.reason`) and writes nothing. Writes go through `WriteTxn::atomic_write` in this order: skill files, the declaration, `package.toml`. A crash before `package.toml` is completed by running the same command again. An install whose files already match exits 0 with `changed` false.
+
+A `types/<name>.toml` that equals the embedded declaration and has no `package.toml` is adopted. `adopted` is true, the declaration is `unchanged`, and the skill files and `package.toml` are written.
+
+Success `data` has `name`, `source` (`{kind: "official", mnemic_version}`), `changed`, `adopted`, `has_skill`, `provenance` (`written` or `unchanged`), and `files[]` (`path`, `action` of `written` or `unchanged`).
+
+`NOT_FOUND` lists `error.details.available`. `DEST_EXISTS` lists `error.details.paths`. The message names the file to delete or, for a managed type, `type update`. `OUTSIDE_VAULT` means `types` or `types/<name>` is a symlink or leaves the vault. `LOCK_HELD` exits 75. `VAULT_NOT_FOUND` and `USAGE` exit 2. `IO` exits 1. `INVALID_PACKAGE` exits 2.
 
 ## Frontmatter edits
 

@@ -1,7 +1,7 @@
 # Optional types
 
-Types in this tree are not part of the compiled pack. `mnemic init` never copies them. The mnemic binary embeds each package in this folder and reports it from `mnemic type list`.
+Types in this tree are official packages. The binary embeds each one. `mnemic init` does not copy them into a vault.
 
-A vault opts in by the copy rule. Copy `contrib/types/<name>/<name>.toml` into `<vault>/types/` when that file is missing. Leave the vault file when its bytes match the shipped file. Never overwrite a file that differs. Report that path instead. Commit the copy with the vault.
+Run `mnemic type add shadow` to install the shadow type. That writes `types/shadow.toml`, `types/shadow/package.toml`, and `types/shadow/skill/**` when a file is missing, leaves a file whose bytes match, and refuses the whole install when a file differs.
 
-`shadow/` is the shadow type and its skill. Installing the skill onto a harness is a separate step from copying the type file, and this repository does not perform that install.
+The package layout is `<name>/<name>.toml`, an optional `skill/` directory, and repository-only `fixtures/` and `README.md`. `shadow/` is the shadow type.

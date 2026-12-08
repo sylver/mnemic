@@ -89,7 +89,8 @@
         "NOTE_ARCHIVED",
         "ALIAS_NOT_UNIQUE",
         "RAW_IMMUTABLE",
-        "ENTRY_IMMUTABLE"
+        "ENTRY_IMMUTABLE",
+        "INVALID_PACKAGE"
       ]
     },
     "ErrorObject": {

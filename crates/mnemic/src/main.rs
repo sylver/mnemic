@@ -87,6 +87,7 @@ fn main() -> ExitCode {
             command,
         } => match command {
             mnemic::cli::TypeCommand::List => type_list(json, vault),
+            mnemic::cli::TypeCommand::Add { name } => type_add(name, json, vault),
         },
         Command::Skill { reference, json } => skill(reference, json),
     }
@@ -136,6 +137,154 @@ fn type_list(json: bool, vault: Option<PathBuf>) -> ExitCode {
             exit_code(EnvelopeCode::Io),
         ),
     }
+}
+
+fn type_add(name: String, json: bool, vault: Option<PathBuf>) -> ExitCode {
+    if !mnemic_core::is_type_name(&name) {
+        return emit(
+            json,
+            fatal_envelope(EnvelopeCode::Usage, "git sources are not supported yet"),
+            exit_code(EnvelopeCode::Usage),
+        );
+    }
+    let root = match open_command(vault.as_deref(), true, json) {
+        Ok(vault) => vault.root,
+        Err(code) => return code,
+    };
+    let mut available: Vec<&str> = mnemic::embedded::PACKAGES
+        .iter()
+        .map(|package| package.name)
+        .collect();
+    available.sort_unstable();
+    let Some(package) = mnemic::embedded::PACKAGES
+        .iter()
+        .find(|package| package.name == name)
+    else {
+        let mut details = BTreeMap::new();
+        details.insert(
+            "available".to_string(),
+            Value::Array(available.iter().map(|name| json!(name)).collect()),
+        );
+        return emit(
+            json,
+            fatal_envelope_with(
+                EnvelopeCode::NotFound,
+                format!("no official type named {name}"),
+                details,
+            ),
+            exit_code(EnvelopeCode::NotFound),
+        );
+    };
+    let files: Vec<mnemic_core::EmbeddedFile<'_>> = package
+        .files
+        .iter()
+        .map(|file| mnemic_core::EmbeddedFile {
+            path: file.path,
+            bytes: file.bytes,
+        })
+        .collect();
+    match mnemic_core::add_official_type(
+        &root,
+        &name,
+        &files,
+        env!("CARGO_PKG_VERSION"),
+        mnemic_core::write::DEFAULT_LOCK_TIMEOUT,
+    ) {
+        Ok(report) => emit_add(json, &report),
+        Err(mnemic_core::AddError::Pack(err)) => {
+            let envelope = mnemic_core::findings_envelope(
+                vec![mnemic_core::invalid_pack_finding(&err)],
+                Vec::new(),
+                BTreeMap::new(),
+            );
+            emit(json, envelope, exit_code(EnvelopeCode::CheckFailed))
+        }
+        Err(err) => {
+            let (code, message, details) = fatal_from_add(err);
+            let envelope = if details.is_empty() {
+                fatal_envelope(code, message)
+            } else {
+                fatal_envelope_with(code, message, details)
+            };
+            emit(json, envelope, exit_code(code))
+        }
+    }
+}
+
+fn emit_add(json: bool, report: &mnemic_core::AddSuccess) -> ExitCode {
+    if json {
+        let envelope = AddEnvelope {
+            ok: true,
+            data: Some(report),
+            error: None,
+        };
+        match serde_json::to_string_pretty(&envelope) {
+            Ok(text) => println!("{text}"),
+            Err(err) => {
+                eprintln!("{err}");
+                return ExitCode::from(1);
+            }
+        }
+    } else if report.changed {
+        println!("{} changed", report.name);
+    } else {
+        println!("{} unchanged", report.name);
+    }
+    ExitCode::SUCCESS
+}
+
+fn fatal_from_add(err: mnemic_core::AddError) -> (EnvelopeCode, String, BTreeMap<String, Value>) {
+    match err {
+        mnemic_core::AddError::DestExists { paths } => {
+            let message = format!(
+                "{} differs from the official file. Delete it, or run type update when the type is managed.",
+                paths.join(", ")
+            );
+            let mut details = BTreeMap::new();
+            details.insert(
+                "paths".to_string(),
+                Value::Array(paths.into_iter().map(|path| json!(path)).collect()),
+            );
+            (EnvelopeCode::DestExists, message, details)
+        }
+        mnemic_core::AddError::InvalidPackage { name, reason } => {
+            let mut details = BTreeMap::new();
+            details.insert("name".to_string(), json!(name.clone()));
+            details.insert("reason".to_string(), json!(reason.clone()));
+            (
+                EnvelopeCode::InvalidPackage,
+                format!("adding {name} would make the pack invalid: {reason}"),
+                details,
+            )
+        }
+        mnemic_core::AddError::OutsideVault(message) => {
+            (EnvelopeCode::OutsideVault, message, BTreeMap::new())
+        }
+        mnemic_core::AddError::LockHeld { pid, since } => (
+            EnvelopeCode::LockHeld,
+            format!(
+                "lock held by pid {pid} since {}",
+                since
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|duration| duration.as_secs())
+                    .unwrap_or(0)
+            ),
+            BTreeMap::new(),
+        ),
+        mnemic_core::AddError::Io(message) => (EnvelopeCode::Io, message, BTreeMap::new()),
+        mnemic_core::AddError::Pack(_) => (
+            EnvelopeCode::CheckFailed,
+            "vault pack is invalid".to_string(),
+            BTreeMap::new(),
+        ),
+    }
+}
+
+#[derive(Serialize)]
+struct AddEnvelope<'a> {
+    ok: bool,
+    data: Option<&'a mnemic_core::AddSuccess>,
+    error: Option<Value>,
 }
 
 fn emit_types(json: bool, types: &[mnemic_core::TypeRow]) -> ExitCode {
@@ -1360,6 +1509,7 @@ fn error_name(code: EnvelopeCode) -> &'static str {
         EnvelopeCode::AliasNotUnique => "ALIAS_NOT_UNIQUE",
         EnvelopeCode::RawImmutable => "RAW_IMMUTABLE",
         EnvelopeCode::EntryImmutable => "ENTRY_IMMUTABLE",
+        EnvelopeCode::InvalidPackage => "INVALID_PACKAGE",
     }
 }
 

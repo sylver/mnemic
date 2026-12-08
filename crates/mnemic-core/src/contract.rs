@@ -151,6 +151,7 @@ envelope_code_table! {
     (AliasNotUnique, "ALIAS_NOT_UNIQUE", 2, 20),
     (RawImmutable, "RAW_IMMUTABLE", 2, 21),
     (EntryImmutable, "ENTRY_IMMUTABLE", 2, 22),
+    (InvalidPackage, "INVALID_PACKAGE", 2, 23),
 }
 
 pub fn success_envelope() -> CheckEnvelope {
@@ -483,6 +484,13 @@ fn render_markdown() -> String {
          `mnemic type list [--json] [--vault <dir>]` prints one JSON document. It does not take the write lock and it does not write.\n\n\
          Success is `ok: true`, `error: null`, exit 0, and `data.types[]` sorted by name. Each row has `name`, `status` (`available`, `unmanaged`, `up-to-date`, `outdated`, `edited`, `invalid`), `source` (`{kind: \"official\", mnemic_version}` or `{kind: \"git\", url, path, ref}`, null for `unmanaged`), `commit` (null for official), `has_skill`, `upstream` (`same`, `newer`, `unknown`; absent for `available` and `unmanaged`), `adoptable` (`unmanaged` rows only), `edited_files[]` (`path`, `change`: `modified`, `missing`, `added`), and `message` (`invalid` rows only). Core built-in types are not listed. A built-in name overlaid by `types/<name>.toml` is `unmanaged`.\n\n\
          An unreadable or malformed `package.toml` is a row with status `invalid`, not a fatal error. `VAULT_NOT_FOUND`, `USAGE`, and `IO` are fatal. The pack failing to load is `CHECK_FAILED` with `INVALID_PACK`, the same shape `check` uses.\n\n\
+         ## `mnemic type add`\n\n\
+         `mnemic type add <name> [--json] [--vault <dir>]` installs one embedded official type. `<name>` matches `[a-z0-9][a-z0-9_-]*`. Any other argument is `USAGE` with the message `git sources are not supported yet`.\n\n\
+         The command holds the write lock, resolves the vault pack, and plans `types/<name>.toml`, `types/<name>/skill/**`, and `types/<name>/package.toml`. A missing file is `written`. An identical regular file is `unchanged`. A path that exists and is not that file, including a directory, is a conflict. Any conflict is `DEST_EXISTS` and writes nothing, including no new directory. The vault pack is loaded with `resolve_pack`. A pack that does not load is `CHECK_FAILED` with `INVALID_PACK`, the same shape `check` uses, and writes nothing. The new declaration is then overlaid with `load_pack` and `Pack::overlay`. A result that would not load, including a `folder` already claimed by another type, is `INVALID_PACKAGE` and writes nothing. Files are then written skill files first, then the declaration, then `package.toml`. A crash before `package.toml` is finished by a later run of the same command. An identical install exits 0 with `changed` false.\n\n\
+         A `types/<name>.toml` that equals the embedded declaration and has no `package.toml` is adopted: `adopted` is true, the declaration is `unchanged`, and the other files are `written`.\n\n\
+         `package.toml` records `source.kind` `official`, `mnemic_version`, and a sha256 for every installed file except itself.\n\n\
+         Success is `ok: true`, `error: null`, exit 0, and `data` with `name`, `source` (`{kind: \"official\", mnemic_version}`), `changed`, `adopted`, `has_skill`, `provenance` (`written` or `unchanged`), and `files[]` (`path`, `action`: `written` or `unchanged`).\n\n\
+         `NOT_FOUND` means no embedded type has that name. `error.details.available` lists the names. `DEST_EXISTS` lists `error.details.paths`. The message names the file to delete or, when the type is managed, `type update`. `INVALID_PACKAGE` has `error.details.name` and `error.details.reason`. `OUTSIDE_VAULT` means `types` or `types/<name>` is a symlink or leaves the vault. Those codes exit 2. `LOCK_HELD` exits 75. `VAULT_NOT_FOUND` exits 2. `IO` exits 1.\n\n\
          ## `mnemic skill`\n\n\
          ### mnemic skill\n\n\
          `mnemic skill [--reference <contract|types>] [--json]` prints the embedded agent skill. \
@@ -525,5 +533,6 @@ mod tests {
         assert_eq!(exit_code(EnvelopeCode::SlugCollision), 2);
         assert_eq!(exit_code(EnvelopeCode::RawImmutable), 2);
         assert_eq!(exit_code(EnvelopeCode::EntryImmutable), 2);
+        assert_eq!(exit_code(EnvelopeCode::InvalidPackage), 2);
     }
 }
