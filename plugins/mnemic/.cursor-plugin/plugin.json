@@ -1,6 +1,6 @@
 {
   "name": "mnemic",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "A command-line vault of Markdown notes for people and agents.",
   "author": {
     "name": "Sylver"
