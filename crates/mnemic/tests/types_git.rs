@@ -794,6 +794,522 @@ fn install_as_quotes_a_semicolon_in_the_file_url() {
     assert!(vault.join("types/quest.toml").is_file());
 }
 
+fn row<'a>(value: &'a Value, name: &str) -> &'a Value {
+    value["data"]["types"]
+        .as_array()
+        .expect("types")
+        .iter()
+        .find(|row| row["name"] == name)
+        .unwrap_or_else(|| panic!("no {name} in {value}"))
+}
+
+fn install(vault: &Path, repo: &Path) -> String {
+    let url = file_url(repo);
+    let output = add(vault, &["type", "add", &url, "--trust", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    url
+}
+
+fn list_row(vault: &Path, remote: bool, name: &str) -> Value {
+    let mut args = vec!["type", "list", "--json"];
+    if remote {
+        args.push("--remote");
+    }
+    let output = run(vault, &args);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    row(&json_value(&output), name).clone()
+}
+
+#[test]
+fn remote_list_reports_newer_until_update() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    fs::write(repo.join("skill/SKILL.md"), "# Quest\n\nchanged\n").expect("edit upstream");
+    commit_all(&repo, "skill");
+    let new_commit = head(&repo);
+
+    let offline = list_row(&vault, false, "quest");
+    assert_eq!(offline["status"], "up-to-date");
+    assert_eq!(offline["upstream"], "unknown");
+
+    let remote = list_row(&vault, true, "quest");
+    assert_eq!(remote["status"], "outdated");
+    assert_eq!(remote["upstream"], "newer");
+
+    fs::write(
+        vault.join("types/quest/skill/SKILL.md"),
+        "# Quest\n\nlocal\n",
+    )
+    .expect("local edit");
+    let edited = list_row(&vault, true, "quest");
+    assert_eq!(edited["status"], "edited");
+    assert_eq!(edited["upstream"], "newer");
+    fs::write(vault.join("types/quest/skill/SKILL.md"), "# Quest\n").expect("restore");
+
+    let before = snapshot(&vault);
+    let refused = add(&vault, &["type", "update", "quest", "--json"]);
+    assert_eq!(refused.status.code(), Some(2), "{refused:?}");
+    let refused = json_value(&refused);
+    assert!(refused["data"].is_null());
+    assert_eq!(refused["error"]["code"], "TRUST_REQUIRED");
+    assert_eq!(refused["error"]["details"]["commit"], new_commit);
+    assert_eq!(before, snapshot(&vault));
+
+    let updated = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(updated.status.code(), Some(0), "{updated:?}");
+    let updated = json_value(&updated);
+    assert_eq!(updated["data"]["changed"], true);
+    assert_eq!(updated["data"]["source"]["commit"], new_commit);
+    assert_eq!(updated["data"]["previous"]["commit"], offline["commit"]);
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/SKILL.md")).expect("skill"),
+        fs::read(repo.join("skill/SKILL.md")).expect("upstream skill")
+    );
+    let package = fs::read_to_string(vault.join("types/quest/package.toml")).expect("package");
+    assert!(package.contains(&new_commit));
+    let after = list_row(&vault, false, "quest");
+    assert_eq!(after["status"], "up-to-date");
+    let check = run(&vault, &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(0), "{check:?}");
+}
+
+#[test]
+fn update_refuses_local_edits_until_force() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    let skill = vault.join("types/quest/skill/SKILL.md");
+    fs::write(&skill, "# Quest\n\nlocal\n").expect("edit");
+    fs::write(vault.join("types/quest/skill/LOCAL.md"), "local only\n").expect("extra");
+    fs::write(vault.join("types/quest/keep.txt"), "keep\n").expect("keep");
+    let before = snapshot(&vault);
+    let output = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let value = json_value(&output);
+    assert!(value["data"].is_null());
+    assert_eq!(value["error"]["code"], "LOCAL_EDITS");
+    let paths = value["error"]["details"]["paths"]
+        .as_array()
+        .expect("paths");
+    assert!(paths
+        .iter()
+        .any(|path| path == "types/quest/skill/SKILL.md"));
+    assert!(paths
+        .iter()
+        .any(|path| path == "types/quest/skill/LOCAL.md"));
+    assert_eq!(before, snapshot(&vault));
+
+    fs::write(repo.join("skill/SKILL.md"), "# Quest\n\nupstream\n").expect("upstream");
+    commit_all(&repo, "skill");
+    let forced = add(
+        &vault,
+        &["type", "update", "quest", "--trust", "--force", "--json"],
+    );
+    assert_eq!(forced.status.code(), Some(0), "{forced:?}");
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/SKILL.md")).expect("skill"),
+        fs::read(repo.join("skill/SKILL.md")).expect("upstream")
+    );
+    assert!(!vault.join("types/quest/skill/LOCAL.md").exists());
+    assert_eq!(
+        fs::read(vault.join("types/quest/keep.txt")).expect("keep"),
+        b"keep\n"
+    );
+}
+
+#[test]
+fn update_removes_unedited_skill_file_and_keeps_edited_one() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    fs::write(repo.join("skill/EXTRA.md"), "extra\n").expect("extra");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    fs::remove_file(repo.join("skill/EXTRA.md")).expect("drop");
+    commit_all(&repo, "drop extra");
+
+    fs::write(vault.join("types/quest/skill/EXTRA.md"), "edited extra\n").expect("edit");
+    let before = snapshot(&vault);
+    let blocked = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(blocked.status.code(), Some(2), "{blocked:?}");
+    assert_eq!(code(&blocked), "LOCAL_EDITS");
+    assert_eq!(before, snapshot(&vault));
+
+    fs::write(vault.join("types/quest/skill/EXTRA.md"), "extra\n").expect("restore");
+    let removed = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(removed.status.code(), Some(0), "{removed:?}");
+    let removed = json_value(&removed);
+    assert!(removed["data"]["removed"]
+        .as_array()
+        .expect("removed")
+        .iter()
+        .any(|path| path == "types/quest/skill/EXTRA.md"));
+    assert!(!vault.join("types/quest/skill/EXTRA.md").exists());
+    assert!(vault.join("types/quest/skill/SKILL.md").is_file());
+
+    fs::write(repo.join("skill/NOTES.md"), "notes\n").expect("notes");
+    commit_all(&repo, "notes");
+    let again = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(again.status.code(), Some(0), "{again:?}");
+    fs::write(vault.join("types/quest/skill/NOTES.md"), "local notes\n").expect("edit notes");
+    fs::remove_file(repo.join("skill/NOTES.md")).expect("drop notes");
+    commit_all(&repo, "drop notes");
+    let forced = add(
+        &vault,
+        &["type", "update", "quest", "--trust", "--force", "--json"],
+    );
+    assert_eq!(forced.status.code(), Some(0), "{forced:?}");
+    assert!(!vault.join("types/quest/skill/NOTES.md").exists());
+    let forced = json_value(&forced);
+    assert!(forced["data"]["removed"]
+        .as_array()
+        .expect("removed")
+        .iter()
+        .any(|path| path == "types/quest/skill/NOTES.md"));
+}
+
+#[test]
+fn current_package_is_unchanged_and_commit_only_rewrites_provenance() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let old = head(&repo);
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    let before = snapshot(&vault);
+    let same = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(same.status.code(), Some(0), "{same:?}");
+    let same = json_value(&same);
+    assert_eq!(same["data"]["changed"], false);
+    assert_eq!(before, snapshot(&vault));
+
+    git_ok(&repo, &["commit", "-q", "--allow-empty", "-m", "move"]);
+    let new_commit = head(&repo);
+    assert_ne!(old, new_commit);
+    let moved = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(moved.status.code(), Some(0), "{moved:?}");
+    let moved = json_value(&moved);
+    assert_eq!(moved["data"]["changed"], true);
+    assert_eq!(moved["data"]["source"]["commit"], new_commit);
+    assert_eq!(moved["data"]["previous"]["commit"], old);
+    assert_eq!(moved["data"]["provenance"], "written");
+    for file in moved["data"]["files"].as_array().expect("files") {
+        let path = file["path"].as_str().unwrap_or("");
+        if path.ends_with("package.toml") {
+            assert_eq!(file["action"], "written");
+        } else {
+            assert_eq!(file["action"], "unchanged");
+        }
+    }
+    let package = fs::read_to_string(vault.join("types/quest/package.toml")).expect("package");
+    assert!(package.contains(&new_commit));
+}
+
+#[test]
+fn official_update_refreshes_an_older_snapshot_and_keeps_local_edits() {
+    let root = tempfile::tempdir().expect("temp");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    let added = run(&vault, &["type", "add", "shadow", "--json"]);
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+    let skill = vault.join("types/shadow/skill/SKILL.md");
+    let original = fs::read(&skill).expect("skill");
+    let older = b"older skill\n";
+    fs::write(&skill, older).expect("age");
+    let text = fs::read_to_string(vault.join("types/shadow/package.toml")).expect("package");
+    let mut provenance = mnemic_core::parse_provenance(&text).expect("parse");
+    for file in &mut provenance.files {
+        if file.path.ends_with("skill/SKILL.md") {
+            file.sha256 = mnemic_core::sha256_hex(older);
+        }
+    }
+    fs::write(
+        vault.join("types/shadow/package.toml"),
+        mnemic_core::render_provenance(&provenance),
+    )
+    .expect("rewrite");
+    let outdated = list_row(&vault, false, "shadow");
+    assert_eq!(outdated["status"], "outdated");
+    let updated = run(&vault, &["type", "update", "shadow", "--json"]);
+    assert_eq!(updated.status.code(), Some(0), "{updated:?}");
+    let updated = json_value(&updated);
+    assert_eq!(updated["data"]["changed"], true);
+    assert!(updated["data"]["previous"]["mnemic_version"].is_string());
+    assert_eq!(fs::read(&skill).expect("skill"), original);
+    assert_eq!(list_row(&vault, true, "shadow")["status"], "up-to-date");
+
+    fs::write(&skill, b"local skill\n").expect("edit");
+    let before = snapshot(&vault);
+    let blocked = run(&vault, &["type", "update", "shadow", "--json"]);
+    assert_eq!(blocked.status.code(), Some(2), "{blocked:?}");
+    assert_eq!(code(&blocked), "LOCAL_EDITS");
+    assert_eq!(before, snapshot(&vault));
+    let forced = run(&vault, &["type", "update", "shadow", "--force", "--json"]);
+    assert_eq!(forced.status.code(), Some(0), "{forced:?}");
+    assert_eq!(fs::read(&skill).expect("skill"), original);
+    let trusted = run(&vault, &["type", "update", "shadow", "--trust", "--json"]);
+    assert_eq!(trusted.status.code(), Some(0), "{trusted:?}");
+    assert_eq!(json_value(&trusted)["data"]["changed"], false);
+}
+
+#[test]
+fn update_not_found_distinguishes_unmanaged_and_missing() {
+    let root = tempfile::tempdir().expect("temp");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    fs::create_dir_all(vault.join("types")).expect("types");
+    fs::write(vault.join("types/quest.toml"), decl("one\\n")).expect("decl");
+    let unmanaged = run(&vault, &["type", "update", "quest", "--json"]);
+    assert_eq!(unmanaged.status.code(), Some(2), "{unmanaged:?}");
+    let unmanaged = json_value(&unmanaged);
+    assert_eq!(unmanaged["error"]["code"], "NOT_FOUND");
+    assert_eq!(unmanaged["error"]["details"]["reason"], "unmanaged");
+    assert!(unmanaged["data"].is_null());
+    let missing = run(&vault, &["type", "update", "nope", "--json"]);
+    assert_eq!(missing.status.code(), Some(2), "{missing:?}");
+    let missing = json_value(&missing);
+    assert_eq!(missing["error"]["code"], "NOT_FOUND");
+    assert_eq!(missing["error"]["details"]["reason"], "not_installed");
+}
+
+#[test]
+fn pinned_commit_skips_fetch_and_unreachable_update_writes_nothing() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    let other = root.path().join("other");
+    fs::create_dir(&repo).expect("repo");
+    fs::create_dir(&other).expect("other");
+    init_repo(&repo);
+    init_repo(&other);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let commit = head(&repo);
+    fs::write(
+        other.join("relic.toml"),
+        decl("two\\n").replace("quest", "relic"),
+    )
+    .expect("relic");
+    fs::create_dir_all(other.join("skill")).expect("skill");
+    fs::write(other.join("skill/SKILL.md"), "# Relic\n").expect("skill");
+    commit_all(&other, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    let pinned = format!("{}@{commit}", file_url(&repo));
+    let output = add(&vault, &["type", "add", &pinned, "--trust", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    install(&vault, &other);
+    fs::remove_dir_all(&repo).expect("drop repo");
+
+    let remote = list_row(&vault, true, "quest");
+    assert_eq!(remote["upstream"], "same");
+    assert_eq!(remote["status"], "up-to-date");
+    assert!(remote.get("message").is_none() || remote["message"].is_null());
+    let relic = list_row(&vault, true, "relic");
+    assert_eq!(relic["upstream"], "same");
+
+    let before = snapshot(&vault);
+    let update = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(update.status.code(), Some(0), "{update:?}");
+    assert_eq!(json_value(&update)["data"]["changed"], false);
+    assert_eq!(before, snapshot(&vault));
+
+    fs::remove_dir_all(&other).expect("drop other");
+    let listed = run(&vault, &["type", "list", "--remote", "--json"]);
+    assert_eq!(listed.status.code(), Some(0), "{listed:?}");
+    let listed = json_value(&listed);
+    let relic = row(&listed, "relic");
+    assert_eq!(relic["upstream"], "unknown");
+    assert!(relic["message"].is_string());
+    assert_eq!(row(&listed, "quest")["upstream"], "same");
+    assert!(listed["data"]["types"].as_array().expect("types").len() >= 2);
+
+    let before = snapshot(&vault);
+    let failed = add(&vault, &["type", "update", "relic", "--trust", "--json"]);
+    assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+    assert_eq!(code(&failed), "IO");
+    assert!(json_value(&failed)["data"].is_null());
+    assert_eq!(before, snapshot(&vault));
+}
+
+#[test]
+fn update_rejects_a_folder_clash_and_a_held_lock() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    let added = run(&vault, &["type", "add", "shadow", "--json"]);
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+    let decl_path = repo.join("quest.toml");
+    let text = fs::read_to_string(&decl_path).expect("decl");
+    fs::write(&decl_path, text.replace("quests", "people")).expect("clash");
+    commit_all(&repo, "clash");
+    let before = snapshot(&vault);
+    let clash = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(clash.status.code(), Some(2), "{clash:?}");
+    let clash = json_value(&clash);
+    assert_eq!(clash["error"]["code"], "INVALID_PACKAGE");
+    assert!(clash["data"].is_null());
+    assert_eq!(before, snapshot(&vault));
+
+    let lock = vault.join(".mnemic/write.lock");
+    let mut child = Command::new("python3")
+        .arg("-c")
+        .arg(
+            "import fcntl,time,sys\n\
+             f=open(sys.argv[1],'a')\n\
+             fcntl.flock(f, fcntl.LOCK_EX)\n\
+             print('held', flush=True)\n\
+             time.sleep(30)\n",
+        )
+        .arg(&lock)
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("python");
+    let mut stdout = child.stdout.take().expect("stdout");
+    let mut buf = [0u8; 5];
+    std::io::Read::read_exact(&mut stdout, &mut buf).expect("held");
+    let output = run(&vault, &["type", "update", "shadow", "--json"]);
+    let _ = child.kill();
+    let _ = child.wait();
+    assert_eq!(output.status.code(), Some(75), "{output:?}");
+    assert_eq!(code(&output), "LOCK_HELD");
+    assert!(json_value(&output)["data"].is_null());
+}
+
+#[test]
+fn nested_skill_updates_with_and_without_force() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    fs::create_dir_all(repo.join("skill/notes")).expect("notes");
+    fs::write(repo.join("skill/notes/NOTE.md"), b"note\n").expect("note");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+
+    let same = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(same.status.code(), Some(0), "{same:?}");
+    assert_eq!(json_value(&same)["ok"], true);
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/NOTE.md")).expect("note"),
+        b"note\n"
+    );
+
+    fs::write(repo.join("skill/notes/NOTE.md"), b"note changed\n").expect("upstream");
+    commit_all(&repo, "note");
+    let updated = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(updated.status.code(), Some(0), "{updated:?}");
+    assert_eq!(json_value(&updated)["data"]["changed"], true);
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/NOTE.md")).expect("note"),
+        b"note changed\n"
+    );
+
+    fs::write(vault.join("types/quest/skill/notes/LOCAL.md"), b"local\n").expect("local");
+    let blocked = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(blocked.status.code(), Some(2), "{blocked:?}");
+    assert_eq!(code(&blocked), "LOCAL_EDITS");
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/LOCAL.md")).expect("local"),
+        b"local\n"
+    );
+
+    let forced = add(
+        &vault,
+        &["type", "update", "quest", "--trust", "--force", "--json"],
+    );
+    assert_eq!(forced.status.code(), Some(0), "{forced:?}");
+    let forced = json_value(&forced);
+    assert_eq!(forced["ok"], true);
+    assert!(forced["data"]["removed"]
+        .as_array()
+        .expect("removed")
+        .iter()
+        .any(|path| path == "types/quest/skill/notes/LOCAL.md"));
+    assert!(!vault.join("types/quest/skill/notes/LOCAL.md").exists());
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/NOTE.md")).expect("note"),
+        fs::read(repo.join("skill/notes/NOTE.md")).expect("upstream")
+    );
+
+    let outside = tempfile::tempdir().expect("outside");
+    let marker = outside.path().join("marker.txt");
+    fs::write(&marker, b"keep\n").expect("marker");
+    fs::remove_dir_all(vault.join("types/quest/skill/notes")).expect("drop notes");
+    std::os::unix::fs::symlink(outside.path(), vault.join("types/quest/skill/notes"))
+        .expect("symlink");
+    let escaped = add(
+        &vault,
+        &["type", "update", "quest", "--trust", "--force", "--json"],
+    );
+    assert_eq!(escaped.status.code(), Some(2), "{escaped:?}");
+    assert_eq!(code(&escaped), "OUTSIDE_VAULT");
+    assert_eq!(fs::read(&marker).expect("marker"), b"keep\n");
+    assert!(!outside.path().join("NOTE.md").exists());
+}
+
+#[test]
+fn update_removes_empty_skill_directories_only() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    fs::create_dir(vault.join("types/quest/skill/empty")).expect("empty");
+    fs::create_dir(vault.join("types/quest/other-empty")).expect("other");
+    let output = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["data"]["changed"], true);
+    assert!(!vault.join("types/quest/skill/empty").exists());
+    assert!(vault.join("types/quest/other-empty").is_dir());
+    assert!(vault.join("types/quest/skill/SKILL.md").is_file());
+}
+
 fn posix_quote(arg: &str) -> String {
     format!("'{}'", arg.replace('\'', "'\\''"))
 }

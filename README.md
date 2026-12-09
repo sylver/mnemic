@@ -89,8 +89,9 @@ On another machine, clone your vault repository and run `mnemic` inside it. From
 - `set`: Set declared frontmatter fields on a note
 - `mv`: Move or rename a note and rewrite incoming wikilinks unless --no-rewrite
 - `use`: Show or set the default vault
-- `type list`: List each custom type and its status
+- `type list`: List each custom type and its status, including --remote
 - `type add`: Install an official type, or a git package (--path, --ref, --trust)
+- `type update`: Refresh one installed type from its recorded source
 - `skill`: Print the embedded agent skill, or a type's vault skill snapshot
 <!-- mnemic-readme:end -->
 

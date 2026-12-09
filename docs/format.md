@@ -226,10 +226,12 @@ sha256 = "<64 hex>"
 2. `types/<name>.toml` exists and there is no `package.toml`: `unmanaged`. `adoptable` is true when those bytes equal the embedded declaration.
 3. `package.toml` is unreadable, `name` is not the folder, a `[[file]]` path leaves `types/<name>.toml` and `types/<name>/`, or the declaration is missing: `invalid`, with `message`.
 4. A recorded file is missing or its hash differs, or an unrecorded file sits under `types/<name>/skill/`: `edited`, with `edited_files` (`path`, `change` of `modified`, `missing`, or `added`).
-5. Official: the embedded hashes differ from the recorded ones: `outdated`. Git, with no remote comparison: `up-to-date` and `upstream` `unknown`.
+5. Official: the embedded hashes differ from the recorded ones: `outdated`. Git, without `--remote`: `up-to-date` and `upstream` `unknown`.
 6. Otherwise `up-to-date`.
 
 `edited` wins over `outdated`. `upstream` (`same`, `newer`, `unknown`) is on every installed row. `source` is null for `unmanaged`. `commit` is null for official. Core built-in types are not listed. A built-in name overlaid by `types/<name>.toml` is `unmanaged`.
+
+`mnemic type list --remote` compares each git-sourced type with its recorded source. It fetches the recorded `ref`, or `HEAD` when none was recorded, at depth 1, and reads the package at the recorded `path`. Hashes that differ are `outdated` and `upstream` `newer`. Hashes that match are `up-to-date` and `upstream` `same`. `edited` still wins, and `upstream` is still reported. A recorded `ref` of 40 lowercase hex is a pinned commit: `upstream` is `same` and that row is not fetched. A fetch that fails sets that row's `upstream` to `unknown` and sets `message`. The command still exits 0 and still prints the other rows. Official rows stay on the offline comparison.
 
 A `*.md` file directly under `types/` is still `INVALID_PACK`. Files under `types/<name>/` are not notes. `check` does not report package status. `search` does not return skill text.
 
@@ -252,6 +254,22 @@ Official `package.toml` records `kind` `official` and `mnemic_version`. Git `pac
 Success `data` has `name`, `source` (`{kind: "official", mnemic_version}` or `{kind: "git", url, path, ref, commit}`), `changed`, `adopted`, `has_skill`, `provenance` (`written` or `unchanged`), and `files[]` (`path`, `action` of `written` or `unchanged`). `ref` is omitted when none was requested.
 
 `NOT_FOUND` for an official name lists `error.details.available`. For git, `error.details.reason` is `no_ref` or `no_package`. `DEST_EXISTS` lists `error.details.paths`. The message names the file to delete or, for a managed type, `type update`. `OUTSIDE_VAULT` means `types` or `types/<name>` is a symlink or leaves the vault. `TRUST_REQUIRED` exits 2. `LOCK_HELD` exits 75. `VAULT_NOT_FOUND` and `USAGE` exit 2. `IO` exits 1 when `git` is missing or the fetch fails for a network or access reason. `error.details.stderr` is git's stderr with credentials removed. `INVALID_PACKAGE` exits 2.
+
+`mnemic type update <name> [--force] [--trust]` refreshes one installed type from the source `package.toml` already records. A name is required. There is no `--all`. The recorded `url`, `path`, `ref`, and official `mnemic_version` are not changed. Run `mnemic type update --help` for the flags. `update` does not run `check`. Run `mnemic check` after an update that changes a declaration.
+
+Under the write lock the command reads that source again. An official type comes from the embedded package. A git type fetches the recorded `url`, `path`, and `ref` (or `HEAD`) at depth 1, through the same reader as `type add`. A recorded `ref` of 40 lowercase hex stays that commit and is not fetched, so the update changes nothing when the files already match. `--force` fetches that commit so edited files can be restored. The command plans each file as `written`, `unchanged`, or removed. A file the new package no longer has is removed only when it was recorded and unedited, or when `--force` is set. An empty directory left under `types/<name>/` is removed. `package.toml` is then rewritten with the new hashes and, for git, the fetched commit. A refusal writes nothing.
+
+A recorded file whose bytes differ from its hash, a recorded file that is missing, or an unrecorded file under `types/<name>/skill/` is `LOCAL_EDITS` (exit 2, `data: null`). `error.details.paths` lists the paths. `error.details.changes` lists `path` and `change` (`modified`, `missing`, `added`). `--force` overwrites edited files, rewrites missing files, and removes unrecorded files under `types/<name>/skill/`. Removals are only those recorded paths, plus unrecorded skill files when `--force` is set. Nothing outside `types/<name>.toml` and `types/<name>/` is removed.
+
+A git update needs `--trust` every time, because the fetched text is new instructions. Without it the command fetches, writes nothing, and fails with `TRUST_REQUIRED`. `error.details` matches `type add`. `--trust` on an official type is accepted and has no effect.
+
+When the hashes are equal and only the commit moved, `changed` is true, `provenance` is `written`, and every other file is `unchanged`. When the package is already current, `changed` is false and nothing is written.
+
+The new declaration is overlaid on the pack before any write. A declaration that would make the pack invalid, including a `folder` another type already claims, is `INVALID_PACKAGE` and writes nothing.
+
+Success `data` has the `type add` fields plus `removed` (vault-relative paths) and `previous` (`{commit}` or `{mnemic_version}`). `adopted` is false.
+
+`NOT_FOUND` sets `error.details.reason` to `not_installed` when the type is absent, or `unmanaged` when `types/<name>.toml` exists and `package.toml` does not. The unmanaged message says to run `type add` to adopt it. `LOCK_HELD` exits 75. An unreachable git remote is `IO`, exit 1, and writes nothing. `LOCAL_EDITS` exits 2.
 
 `mnemic skill [<type>] [--reference <name>] [--json] [--vault <dir>]` prints an agent skill.
 
