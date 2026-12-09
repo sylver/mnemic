@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/sylver/mnemic/compare/v0.1.3...v0.1.4) (2026-12-09)
+
+
+### Features
+
+* **shadow:** Consult gives a definitive answer, reasoning stays in session ([#79](https://github.com/sylver/mnemic/issues/79)) ([e72dcc9](https://github.com/sylver/mnemic/commit/e72dcc9b214f8a3a2707efb2ba1d835e5e0a85ee))
+
 ## [0.1.3](https://github.com/sylver/mnemic/compare/v0.1.2...v0.1.3) (2026-12-09)
 
 
