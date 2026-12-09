@@ -1829,7 +1829,10 @@ fn update_locked(
         }
     }
     let skill_prefix = format!("types/{name}/skill/");
-    for path in files.keys() {
+    for (path, node) in &files {
+        if matches!(node, TypeNode::Directory) {
+            continue;
+        }
         if path.starts_with(&skill_prefix)
             && !targets.contains_key(path)
             && !recorded.files.iter().any(|file| &file.path == path)
@@ -1853,6 +1856,7 @@ fn update_locked(
             reason: format!("{name}.toml is not UTF-8"),
         })?;
     refuse_blocked_writes(name, &files, &targets, &package_rel)?;
+    confine_skill_dirs(vault, name, &files)?;
     for rel in &removed {
         if matches!(files.get(rel), Some(TypeNode::Directory)) {
             return Err(UpdateError::Io(format!("{rel} is a directory")));
@@ -1906,7 +1910,7 @@ fn update_locked(
         });
     }
     let writing = actions.contains(&AddAction::Written);
-    let changed = writing || !removed.is_empty();
+    let mut changed = writing || !removed.is_empty();
     if changed {
         for (file, action) in planned.iter().zip(actions.iter()) {
             if *action != AddAction::Written {
@@ -1936,7 +1940,9 @@ fn update_locked(
                 }
             }
         }
-        remove_empty_dirs(vault, name, &files, &removed, &targets, &package_rel)?;
+    }
+    if remove_empty_skill_dirs(vault, name, &files, &removed, &targets)? {
+        changed = true;
     }
 
     let file_rows: Vec<AddFile> = planned
@@ -2099,29 +2105,64 @@ fn refuse_blocked_writes(
     Ok(())
 }
 
-fn remove_empty_dirs(
+fn skill_dir_prefix(name: &str) -> String {
+    format!("types/{name}/skill")
+}
+
+fn is_skill_dir(name: &str, dir: &str) -> bool {
+    let skill = skill_dir_prefix(name);
+    dir == skill || dir.starts_with(&format!("{skill}/"))
+}
+
+fn confine_skill_dirs(
+    vault: &Path,
+    name: &str,
+    files: &BTreeMap<String, TypeNode>,
+) -> Result<(), UpdateError> {
+    for (dir, node) in files {
+        if !matches!(node, TypeNode::Directory) || !is_skill_dir(name, dir) {
+            continue;
+        }
+        let path = vault.join(dir);
+        match fs::symlink_metadata(&path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(UpdateError::Io(err.to_string())),
+            Ok(meta) if meta.file_type().is_symlink() => {}
+            Ok(_) => {
+                if crate::vault::canonicalize_within(vault, &path).is_err() {
+                    return Err(UpdateError::OutsideVault(format!(
+                        "{dir} is outside the vault"
+                    )));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Remove empty directories under `types/<name>/skill/`. Returns whether any
+/// directory was removed. A symlink is left in place and is not followed.
+fn remove_empty_skill_dirs(
     vault: &Path,
     name: &str,
     files: &BTreeMap<String, TypeNode>,
     removed: &[String],
     targets: &BTreeMap<String, &[u8]>,
-    package_rel: &str,
-) -> Result<(), UpdateError> {
-    let root = format!("types/{name}");
+) -> Result<bool, UpdateError> {
     let mut dirs: BTreeSet<String> = BTreeSet::new();
     for (path, node) in files {
-        if matches!(node, TypeNode::Directory) && path.starts_with(&format!("{root}/")) {
+        if matches!(node, TypeNode::Directory) && is_skill_dir(name, path) {
             dirs.insert(path.clone());
         }
     }
     for path in removed {
+        if !path.starts_with(&format!("{}/", skill_dir_prefix(name))) {
+            continue;
+        }
         let mut cursor = path.as_str();
         while let Some(index) = cursor.rfind('/') {
             cursor = &cursor[..index];
-            if cursor == root {
-                break;
-            }
-            if !cursor.starts_with(&format!("{root}/")) {
+            if !is_skill_dir(name, cursor) {
                 break;
             }
             dirs.insert(cursor.to_string());
@@ -2132,8 +2173,7 @@ fn remove_empty_dirs(
     let mut gone: BTreeSet<String> = BTreeSet::new();
     for dir in &ordered {
         let prefix = format!("{dir}/");
-        let has_file = targets.keys().any(|path| path.starts_with(&prefix))
-            || package_rel.starts_with(&prefix);
+        let has_file = targets.keys().any(|path| path.starts_with(&prefix));
         let has_child = ordered
             .iter()
             .any(|other| other.starts_with(&prefix) && other != dir && !gone.contains(other));
@@ -2146,13 +2186,18 @@ fn remove_empty_dirs(
             Err(err) => return Err(UpdateError::Io(err.to_string())),
             Ok(meta) if meta.file_type().is_symlink() => {}
             Ok(meta) if meta.is_dir() => {
+                if crate::vault::canonicalize_within(vault, &path).is_err() {
+                    return Err(UpdateError::OutsideVault(format!(
+                        "{dir} is outside the vault"
+                    )));
+                }
                 fs::remove_dir(&path).map_err(|err| UpdateError::Io(err.to_string()))?;
                 gone.insert(dir.clone());
             }
             Ok(_) => {}
         }
     }
-    Ok(())
+    Ok(!gone.is_empty())
 }
 
 fn add_to_update(err: AddError) -> UpdateError {

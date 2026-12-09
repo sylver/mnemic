@@ -1210,6 +1210,106 @@ fn update_rejects_a_folder_clash_and_a_held_lock() {
     assert!(json_value(&output)["data"].is_null());
 }
 
+#[test]
+fn nested_skill_updates_with_and_without_force() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    fs::create_dir_all(repo.join("skill/notes")).expect("notes");
+    fs::write(repo.join("skill/notes/NOTE.md"), b"note\n").expect("note");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+
+    let same = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(same.status.code(), Some(0), "{same:?}");
+    assert_eq!(json_value(&same)["ok"], true);
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/NOTE.md")).expect("note"),
+        b"note\n"
+    );
+
+    fs::write(repo.join("skill/notes/NOTE.md"), b"note changed\n").expect("upstream");
+    commit_all(&repo, "note");
+    let updated = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(updated.status.code(), Some(0), "{updated:?}");
+    assert_eq!(json_value(&updated)["data"]["changed"], true);
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/NOTE.md")).expect("note"),
+        b"note changed\n"
+    );
+
+    fs::write(vault.join("types/quest/skill/notes/LOCAL.md"), b"local\n").expect("local");
+    let blocked = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(blocked.status.code(), Some(2), "{blocked:?}");
+    assert_eq!(code(&blocked), "LOCAL_EDITS");
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/LOCAL.md")).expect("local"),
+        b"local\n"
+    );
+
+    let forced = add(
+        &vault,
+        &["type", "update", "quest", "--trust", "--force", "--json"],
+    );
+    assert_eq!(forced.status.code(), Some(0), "{forced:?}");
+    let forced = json_value(&forced);
+    assert_eq!(forced["ok"], true);
+    assert!(forced["data"]["removed"]
+        .as_array()
+        .expect("removed")
+        .iter()
+        .any(|path| path == "types/quest/skill/notes/LOCAL.md"));
+    assert!(!vault.join("types/quest/skill/notes/LOCAL.md").exists());
+    assert_eq!(
+        fs::read(vault.join("types/quest/skill/notes/NOTE.md")).expect("note"),
+        fs::read(repo.join("skill/notes/NOTE.md")).expect("upstream")
+    );
+
+    let outside = tempfile::tempdir().expect("outside");
+    let marker = outside.path().join("marker.txt");
+    fs::write(&marker, b"keep\n").expect("marker");
+    fs::remove_dir_all(vault.join("types/quest/skill/notes")).expect("drop notes");
+    std::os::unix::fs::symlink(outside.path(), vault.join("types/quest/skill/notes"))
+        .expect("symlink");
+    let escaped = add(
+        &vault,
+        &["type", "update", "quest", "--trust", "--force", "--json"],
+    );
+    assert_eq!(escaped.status.code(), Some(2), "{escaped:?}");
+    assert_eq!(code(&escaped), "OUTSIDE_VAULT");
+    assert_eq!(fs::read(&marker).expect("marker"), b"keep\n");
+    assert!(!outside.path().join("NOTE.md").exists());
+}
+
+#[test]
+fn update_removes_empty_skill_directories_only() {
+    let root = tempfile::tempdir().expect("temp");
+    let repo = root.path().join("repo");
+    fs::create_dir(&repo).expect("repo");
+    init_repo(&repo);
+    write_package(&repo, "one\\n");
+    commit_all(&repo, "init");
+    let vault = root.path().join("vault");
+    fs::create_dir(&vault).expect("vault");
+    init_vault(&vault);
+    install(&vault, &repo);
+    fs::create_dir(vault.join("types/quest/skill/empty")).expect("empty");
+    fs::create_dir(vault.join("types/quest/other-empty")).expect("other");
+    let output = add(&vault, &["type", "update", "quest", "--trust", "--json"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let value = json_value(&output);
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["data"]["changed"], true);
+    assert!(!vault.join("types/quest/skill/empty").exists());
+    assert!(vault.join("types/quest/other-empty").is_dir());
+    assert!(vault.join("types/quest/skill/SKILL.md").is_file());
+}
+
 fn posix_quote(arg: &str) -> String {
     format!("'{}'", arg.replace('\'', "'\\''"))
 }

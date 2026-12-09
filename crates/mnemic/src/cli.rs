@@ -267,7 +267,8 @@ pub enum TypeCommand {
     #[command(
         long_about = "Refresh one installed type from the source package.toml records.\n\n\
             The recorded url, path, ref, and official version are not changed. A git ref of \
-            40 hex stays that commit and is not fetched. Any other git ref is fetched at \
+            40 hex stays that commit and is not fetched, except with --force, which fetches \
+            that commit so local edits can be restored. Any other git ref is fetched at \
             depth 1. Official types are read from the embedded package.\n\n\
             A git source needs --trust on every update. Without it nothing is written. \
             --trust on an official type is accepted and has no effect.\n\n\
