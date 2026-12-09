@@ -51,13 +51,17 @@ Done when every source has either a cursor moved to the newest stored id or a re
 
 ## Consult
 
-Answer in this order.
+Answer from the person's point of view. One definitive reply, in their frame. No citations, ledger ids, URLs, or hedging. The reasoning stays in the session.
+
+Reason in this order. The cite and extrapolation rules apply only there.
 
 1. Read PROFILE.md. Read `domains/<d>.md` when the question sits in one domain.
 2. Run `rg` over `index/*.md` for the question's keywords. Each hit is an id.
 3. Open only `archive/<id>.md` for those ids. When the index misses, search the text under `archive/` and open the files that match.
-4. Each claim carries a ledger id and its URL. Anything past the archive is marked as extrapolation. A cut gap is not a stored item. Do not cite it.
+4. In the session, each claim carries a ledger id and its URL. Mark any step past the archive as extrapolation. A cut gap is not a stored item. Do not cite it, and do not count it as grounding.
 
-Leave the rest of the ledger and the archive on disk.
+When the archive states their view, the last line is `Grounded`. When it does not, reason from the profile procedure (frame, questions, checks, refusals, updates) past what they already said. If any part is inferred, the last line is `Inferred`. When the archive is too thin to infer how they think on the topic, say so plainly, invent no view, and add no marker.
 
-Done when every claim in the answer carries a ledger id or is marked as extrapolation.
+Leave the rest of the ledger and the archive on disk. Consult writes nothing.
+
+Done when the answer is direct, with no citations, ids, URLs, or hedging; its last line is `Grounded` when the archive states the view, `Inferred` when any part is reasoned from the procedure, or absent when the archive is too thin to infer; and the vault is unchanged.
