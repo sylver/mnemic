@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.1.3](https://github.com/sylver/mnemic/compare/v0.1.2...v0.1.3) (2026-12-09)
+
+
+### Features
+
+* **contrib:** Add shadow refresh [name] command and runner rules ([#58](https://github.com/sylver/mnemic/issues/58)) ([f004746](https://github.com/sylver/mnemic/commit/f004746850a2081751c8d9742b9d462a6993c564))
+* **contrib:** Add the optional shadow type ([#53](https://github.com/sylver/mnemic/issues/53)) ([661bdb1](https://github.com/sylver/mnemic/commit/661bdb167b7c9b454c6b30f460fafaa8d521ca66))
+* **contrib:** Read member-only shadow sources while signed in ([#55](https://github.com/sylver/mnemic/issues/55)) ([7e21ccb](https://github.com/sylver/mnemic/commit/7e21ccbe0d29318ffadeb08d64e0f8abed47c24d))
+* **skill:** Print a type skill from the vault snapshot ([#67](https://github.com/sylver/mnemic/issues/67)) ([11b9bd6](https://github.com/sylver/mnemic/commit/11b9bd67282d6bb04608d494436d9d8d4403fb05))
+* **types:** Add official types with mnemic type add ([#66](https://github.com/sylver/mnemic/issues/66)) ([4745588](https://github.com/sylver/mnemic/commit/4745588a81c6454d81ca30d24af24140fd5ea572))
+* **types:** Add the entry pack key ([#50](https://github.com/sylver/mnemic/issues/50)) ([7b4fa21](https://github.com/sylver/mnemic/commit/7b4fa210bdd50ff8f2c344e20586c6844b1f5213))
+* **types:** Cut idea, topic and journal from the default types ([#52](https://github.com/sylver/mnemic/issues/52)) ([13661a5](https://github.com/sylver/mnemic/commit/13661a5cab57813d2a95282928a88dd1765d00be))
+* **types:** Embed official packages and list their status ([#60](https://github.com/sylver/mnemic/issues/60)) ([3357b7e](https://github.com/sylver/mnemic/commit/3357b7ec51ec47adfc7d744169c468c7f310cf6c))
+* **types:** Install a git package with type add ([#69](https://github.com/sylver/mnemic/issues/69)) ([6ec45e6](https://github.com/sylver/mnemic/commit/6ec45e683e45e5fce2b6c66f94ff583c91f75e79))
+* **types:** One file per custom type ([#49](https://github.com/sylver/mnemic/issues/49)) ([5e8633b](https://github.com/sylver/mnemic/commit/5e8633b616ffcbc26f89674197b0a8b47496c1aa))
+* **types:** Show upstream drift and refresh one installed type ([#78](https://github.com/sylver/mnemic/issues/78)) ([82844f3](https://github.com/sylver/mnemic/commit/82844f3477e1ef341d4a4940ab33b35e7b6ac912))
+
+
+### Bug Fixes
+
+* **check:** Return OUTSIDE_VAULT for a path outside the vault ([#74](https://github.com/sylver/mnemic/issues/74)) ([9a0aee3](https://github.com/sylver/mnemic/commit/9a0aee3a624ffc62f70888c91410c4a9f04adf5c))
+* **contrib:** File shadow items only under domains they belong to ([#56](https://github.com/sylver/mnemic/issues/56)) ([b51f4f9](https://github.com/sylver/mnemic/commit/b51f4f9079ef0ddf40ef84c3b2f9404516a59e24))
+* **contrib:** Gate shadow reads on complete text ([#54](https://github.com/sylver/mnemic/issues/54)) ([aa7b167](https://github.com/sylver/mnemic/commit/aa7b16786531abbdc2d0807d7bfd80e6fffd0fc8))
+* **deps:** Move serde off yanked 1.0.229 ([#72](https://github.com/sylver/mnemic/issues/72)) ([516f586](https://github.com/sylver/mnemic/commit/516f586f63a52f3506e0a345a302e504b7b7c1e6))
+* **init:** Refuse symlinked type folders and two wrong exit paths ([#77](https://github.com/sylver/mnemic/issues/77)) ([da0d215](https://github.com/sylver/mnemic/commit/da0d21582d3039bf2fb3eadbb6e171defb654e35))
+* **lock:** Refuse symlinked .mnemic and write.lock ([#65](https://github.com/sylver/mnemic/issues/65)) ([9bb925c](https://github.com/sylver/mnemic/commit/9bb925ca54f01260fc74b1cbafe7ad9fba355d82))
+* **mv:** Fail closed when the type pack does not load ([#73](https://github.com/sylver/mnemic/issues/73)) ([c4b27e9](https://github.com/sylver/mnemic/commit/c4b27e9079467d881185598655f5517cd6a858ac))
+* **new:** Quote id and type in frontmatter so they round-trip ([#68](https://github.com/sylver/mnemic/issues/68)) ([1d54ce6](https://github.com/sylver/mnemic/commit/1d54ce6f41d04f5b0ec547b35d3bec8077abf61d))
+* **search:** Fold tag case the same way set --add does ([#75](https://github.com/sylver/mnemic/issues/75)) ([bedc13f](https://github.com/sylver/mnemic/commit/bedc13fbe71c80ca0f96eb85e5b348bd9cce0fee))
+* **set:** Insert updated when a note has none ([#76](https://github.com/sylver/mnemic/issues/76)) ([aa47b14](https://github.com/sylver/mnemic/commit/aa47b14a3563ad8e441f03fd8e3efe3146b5f053))
+* **set:** Keep quoted flow-list items intact on --add ([#71](https://github.com/sylver/mnemic/issues/71)) ([2642a19](https://github.com/sylver/mnemic/commit/2642a19ba3533ecebd0aaacd6a6e1ac584b425e6))
+
+
+### Refactoring
+
+* **contrib:** Rename shadow profile Tests section to Checks ([#57](https://github.com/sylver/mnemic/issues/57)) ([16af2c6](https://github.com/sylver/mnemic/commit/16af2c690e90e07470fd6e6bb15dfbe9206d0965))
+* **plugin:** Remove the shipped shadow skill ([#46](https://github.com/sylver/mnemic/issues/46)) ([a3a90b3](https://github.com/sylver/mnemic/commit/a3a90b35e680505acbdb05858108a9017e1e65e8))
+
+
+### Documentation
+
+* Pr titles are conventional commits ([#51](https://github.com/sylver/mnemic/issues/51)) ([b8424a1](https://github.com/sylver/mnemic/commit/b8424a1cd876cca8bf3edf4d621c343d2a08d57a))
+* **skill:** Point core skill to --help and fill clap help ([#61](https://github.com/sylver/mnemic/issues/61)) ([03f891c](https://github.com/sylver/mnemic/commit/03f891cdfa24d09bdba88a8cf143f18dd1ea615f))
+
+
+### Tests
+
+* **contrib:** Remove skill prose assertions from shadow tests ([#59](https://github.com/sylver/mnemic/issues/59)) ([63cf1f5](https://github.com/sylver/mnemic/commit/63cf1f5f37bc9d80800de92f64eb83f03882af20))
+
+
+### Chores
+
+* **agents:** Run review lanes on grok-4.7 medium ([#64](https://github.com/sylver/mnemic/issues/64)) ([9baa4c3](https://github.com/sylver/mnemic/commit/9baa4c3175acac2927105cf660d403d7acf37aa8))
+* **agents:** Set per-role pstack models ([#63](https://github.com/sylver/mnemic/issues/63)) ([62e178b](https://github.com/sylver/mnemic/commit/62e178b6ff6e88a822aab73094e2c3daa909fb7b))
+* **deps:** Bump yanked pin-project-lite ([#47](https://github.com/sylver/mnemic/issues/47)) ([2022c41](https://github.com/sylver/mnemic/commit/2022c418a718a4574139355bb35a840d67bf3353))
+
+
+### Continuous Integration
+
+* **readme:** Generate command list from clap and fail on drift ([#62](https://github.com/sylver/mnemic/issues/62)) ([d924f9b](https://github.com/sylver/mnemic/commit/d924f9b9d2d60b1b270f5c5e0093f5ef8e213e59))
+* Verify the cargo-deny tarball against a pinned sha256 ([#70](https://github.com/sylver/mnemic/issues/70)) ([1f731aa](https://github.com/sylver/mnemic/commit/1f731aa88c9a54e60685bf4ed44a3d3b4b0a9c50))
+
 ## [0.1.2](https://github.com/sylver/mnemic/compare/v0.1.1...v0.1.2) (2026-11-29)
 
 
