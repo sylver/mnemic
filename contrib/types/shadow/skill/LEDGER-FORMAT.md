@@ -14,7 +14,7 @@ One row per stored item. Append. A row already present for the same source and i
 - **source** matches the name in `sources.md`.
 - **url** is the canonical URL. Strip the query string and the fragment from every stored URL.
 - **domains** matches the domains on the archive file, space-separated. Filing, including a re-file, follows [INDEX-FORMAT.md](INDEX-FORMAT.md). Retrieval uses that index, so the summary stays out of this table.
-- **hash** is a hash of the stored text, so a later fetch can show the body changed.
+- **hash** is a hash of the verbatim body only, so a later fetch can show the body changed. Images and descriptions are outside it.
 - **archive** is the path of that item's file, relative to the shadow directory.
 
 The ledger is a catalog. Search `index/<domain>.md` to choose items. Read this table to check a cursor, a hash, or that a path exists.
