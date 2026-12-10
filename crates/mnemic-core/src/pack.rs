@@ -22,12 +22,15 @@ pub struct TypeDef {
     pub template: Option<String>,
     /// File name of the one note under `<folder>/<dir>/` when this type owns a directory.
     pub entry: Option<String>,
+    /// When true, `check` resolves `![[...]]` embeds in `*.md` data files under `folder`.
+    pub check_data_embeds: bool,
 }
 
 /// Entry folders from a resolved pack. Built once per walk.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EntryRules {
     by_folder: BTreeMap<String, String>,
+    embed_folders: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -221,6 +224,7 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
             "field",
             "template",
             "entry",
+            "check_data_embeds",
         ],
     )?;
     let schema_version = required_int(name, table, "schema_version")?;
@@ -242,6 +246,14 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
         Some(_) => return Err(invalid(name, "template must be a string")),
     };
     let entry = entry_name(name, table.get("entry"), table.get("folder"))?;
+    let check_data_embeds = match table.get("check_data_embeds") {
+        None => false,
+        Some(Value::Boolean(flag)) => *flag,
+        Some(_) => return Err(entry_invalid(name, "check_data_embeds must be a boolean")),
+    };
+    if table.contains_key("check_data_embeds") && entry.is_none() {
+        return Err(entry_invalid(name, "check_data_embeds requires entry"));
+    }
     Ok(TypeDef {
         name: name.to_string(),
         schema_version,
@@ -251,6 +263,7 @@ fn parse_type(name: &str, text: &str) -> Result<TypeDef, PackError> {
         fields,
         template,
         entry,
+        check_data_embeds,
     })
 }
 
@@ -297,6 +310,7 @@ fn entry_invalid(name: &str, message: &str) -> PackError {
 impl EntryRules {
     pub fn from_pack(pack: &Pack) -> Self {
         let mut by_folder = BTreeMap::new();
+        let mut embed_folders = BTreeSet::new();
         for def in pack.types.values() {
             let Some(entry) = &def.entry else {
                 continue;
@@ -304,9 +318,15 @@ impl EntryRules {
             let [folder] = def.folders.as_slice() else {
                 continue;
             };
+            if def.check_data_embeds {
+                embed_folders.insert(folder.clone());
+            }
             by_folder.insert(folder.clone(), entry.clone());
         }
-        Self { by_folder }
+        Self {
+            by_folder,
+            embed_folders,
+        }
     }
 
     /// `Some(true)` when `rel` is `<folder>/<dir>/<entry>`.
@@ -328,6 +348,26 @@ impl EntryRules {
             return Some(false);
         }
         None
+    }
+
+    /// `*.md` under an opted-in entry folder, other than that folder's entry note.
+    pub fn embed_data_file(&self, rel: &str) -> bool {
+        if !rel.ends_with(".md") || rel.split('/').any(|part| part.starts_with('.')) {
+            return false;
+        }
+        let parts: Vec<&str> = rel.split('/').filter(|part| !part.is_empty()).collect();
+        let mut folders: Vec<_> = self.embed_folders.iter().collect();
+        folders.sort_by_key(|folder| std::cmp::Reverse(folder.len()));
+        for folder in folders {
+            let folder_parts: Vec<&str> =
+                folder.split('/').filter(|part| !part.is_empty()).collect();
+            if parts.len() <= folder_parts.len() || parts[..folder_parts.len()] != folder_parts[..]
+            {
+                continue;
+            }
+            return self.entry_note(rel) != Some(true);
+        }
+        false
     }
 
     /// Map `<folder>/<dir>` and `<folder>/<dir>/<entry>` to the entry note path.
@@ -784,5 +824,41 @@ mod tests {
         let err =
             load_pack([("dossier", left.as_str()), ("folio", right)]).expect_err("shared folder");
         assert!(err.to_string().contains("dossiers"), "{err}");
+    }
+
+    #[test]
+    fn check_data_embeds_defaults_false_and_requires_entry_and_a_boolean() {
+        let plain = dossier("folder = \"dossiers\"\nentry = \"PROFILE.md\"\n");
+        let pack = load_pack([("dossier", plain.as_str())]).expect("entry");
+        assert!(!pack.get("dossier").expect("dossier").check_data_embeds);
+
+        let on =
+            dossier("folder = \"dossiers\"\nentry = \"PROFILE.md\"\ncheck_data_embeds = true\n");
+        let pack = load_pack([("dossier", on.as_str())]).expect("opt in");
+        assert!(pack.get("dossier").expect("dossier").check_data_embeds);
+
+        let off =
+            dossier("folder = \"dossiers\"\nentry = \"PROFILE.md\"\ncheck_data_embeds = false\n");
+        let pack = load_pack([("dossier", off.as_str())]).expect("opt out");
+        assert!(!pack.get("dossier").expect("dossier").check_data_embeds);
+
+        let missing_entry = dossier("folder = \"dossiers\"\ncheck_data_embeds = true\n");
+        let err = load_pack([("dossier", missing_entry.as_str())]).expect_err("no entry");
+        let message = err.to_string();
+        assert!(message.contains("types/dossier.toml"), "{message}");
+        assert!(
+            message.contains("check_data_embeds requires entry"),
+            "{message}"
+        );
+
+        let not_bool =
+            dossier("folder = \"dossiers\"\nentry = \"PROFILE.md\"\ncheck_data_embeds = \"yes\"\n");
+        let err = load_pack([("dossier", not_bool.as_str())]).expect_err("not a boolean");
+        let message = err.to_string();
+        assert!(message.contains("types/dossier.toml"), "{message}");
+        assert!(
+            message.contains("check_data_embeds must be a boolean"),
+            "{message}"
+        );
     }
 }

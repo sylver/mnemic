@@ -142,6 +142,8 @@ target = "org"
 
 `entry` is optional. When set, it is one file name that ends in `.md`, has no `/` or `\`, and is not `README.md` or `AGENTS.md`. `folder` must be one non-empty string, not a list. Any other shape is `INVALID_PACK` and the finding names `types/<type>.toml`. `new` then writes `<folder>/<slug>/<entry>`. Under that folder the only note is `<folder>/<dir>/<entry>`.
 
+`check_data_embeds` is optional and defaults to false. It is allowed only when `entry` is set. When it is true, `check` reads every other `*.md` file under that folder and resolves each `![[...]]` embed with the same rules as a note. An embed that does not resolve is `BROKEN_LINK`. An embed that matches more than one note is `AMBIGUOUS`. The finding `path` is the data file. Plain `[[...]]` links in those files are not checked. The files stay out of `search`, `get`, `links`, backlinks, and `check --fix`. A missing embed inside fenced or inline code is not a finding. A data file that is not valid UTF-8, or a symlink whose canonical path is not a regular file inside the vault, is skipped. A value that is not a boolean, or the key on a type that does not set `entry`, is `INVALID_PACK` and the finding names `types/<type>.toml`.
+
 A `source` note must have `path` or `url` (`MISSING_FIELD` when both are missing). `source` also has `sha256`, the hex digest of the raw bytes. Drift checks compare that field. It is not required for `check` to pass. An email or phone number in `aliases` is `ALIAS_CONTACT`. A `type` outside the pack is `UNKNOWN_TYPE`. A pack file that is not valid TOML, or that breaks this schema, is `INVALID_PACK`.
 
 The seven types are `person`, `org`, `place`, `project`, `decision`, `source`, and `note`.
