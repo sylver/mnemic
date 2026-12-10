@@ -20,3 +20,26 @@ Each image is one block under `## Images` in the archive file, as [ARCHIVE-FORMA
 | `images: 0` and no `## Images` section | Checked. The post has no images. |
 | `images: <n>` and fewer than `<n>` blocks | An image is open: not yet stored. |
 | A block whose embed resolves and has no description line | That image is open: not yet described. |
+
+## New item
+
+1. Capture the post's images in post order, with the count.
+2. Optimize each image under the optimization rule above (the paragraph that begins "Before an image is committed").
+3. Describe each image from those optimized bytes. Those bytes are what is written if the item is kept, so what is described is what stays in the repo.
+4. Run the F0/F2 filter on the item's text plus those descriptions ([FILTER.md](FILTER.md)).
+5. Only if the filter keeps the item, write each asset whole, then add its block: the embed, then the description.
+6. If the item is dropped, discard the optimized files and the descriptions. Write nothing.
+
+## Stored item
+
+The separate pass does not run the filter.
+
+1. Reopen the post page. That gives a fresh signed image link.
+2. Never re-fetch a stored asset. Re-fetch a missing asset from the fresh link.
+3. Write that asset whole.
+4. Add its block only after that write.
+5. Describe the image from the stored file.
+
+A signed image link is never written to the vault.
+
+Open work is derived from the archive file and the asset folder, using the states in the table above, never from a stored list. A run reads the state that exists and does the difference. A second run with nothing missing changes nothing.

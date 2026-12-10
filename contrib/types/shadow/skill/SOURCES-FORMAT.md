@@ -33,7 +33,7 @@ The user signs in once, themselves, in their harness's reader (typically a brows
 
 X stays the primary example of a full-text field. Patreon is an example of this read. Set `kind: patreon`. `locator` is the creator page URL. An item still has an id, a time, a canonical URL, and verbatim text.
 
-List the creator's posts newest first until the cursor. Open each post's own page. Capture the full body verbatim with the post URL, the post id, and the date. A list preview is never the full text.
+List the creator's posts newest first until the cursor. Open each post's own page. Capture the full body verbatim with the post URL, the post id, and the date. A list preview is never the full text. When a post page is captured, also capture that post's images in post order, with the count. The same capture applies to any source whose posts carry images.
 
 A collapsed body, a "read more" control, or a teaser is cut under the completeness gate. Open the post page. Store only a whole read.
 
