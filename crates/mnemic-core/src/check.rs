@@ -55,13 +55,18 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
         }
     };
     let rules = EntryRules::from_pack(&pack);
-    let (root, start, files) = match locate_notes(&root, path, &rules) {
+    let (root, start, notes, data_files) = match locate_files(&root, path, &rules) {
         Ok(located) => located,
         Err(LocateError::Outside(message)) => return Err(CheckFatal::Outside(message)),
         Err(LocateError::Io(message)) => return Err(CheckFatal::Io(message)),
     };
     let mut findings = Vec::new();
-    for file in files {
+    let mut data_text = Vec::new();
+    for (file, embed_data) in notes
+        .into_iter()
+        .map(|file| (file, false))
+        .chain(data_files.into_iter().map(|file| (file, true)))
+    {
         let rel = rel_path(&root, &file);
         if !regular_file_inside(&root, &file) {
             continue;
@@ -69,6 +74,7 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
         let text = fs::read(&file).map_err(|err| CheckFatal::Io(err.to_string()))?;
         let source = match String::from_utf8(text) {
             Ok(source) => source,
+            Err(_) if embed_data => continue,
             Err(_) => {
                 findings.push(finding(
                     FindingCode::BadFrontmatter,
@@ -78,6 +84,10 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
                 continue;
             }
         };
+        if embed_data {
+            data_text.push((rel, source));
+            continue;
+        }
         match frontmatter::parse_note(&source) {
             Ok(note) => {
                 let mut note_findings = core_findings(&note, rel.clone());
@@ -93,8 +103,13 @@ pub fn check_path(vault: &Vault, path: &Path) -> Result<CheckReport, CheckFatal>
     } else {
         rel_path(&root, &start)
     };
-    let (extra, details) = index.vault_findings(&pack, &scope, start.is_file());
+    let scope_is_file = start.is_file();
+    let (extra, _) = index.vault_findings(&pack, &scope, scope_is_file);
     findings.extend(extra);
+    for (rel, source) in &data_text {
+        findings.extend(index.data_embed_findings(rel, source, &scope, scope_is_file));
+    }
+    let details = crate::index::candidate_details(&findings);
     Ok(CheckReport { findings, details })
 }
 
@@ -389,6 +404,15 @@ pub(crate) fn locate_notes(
     path: &Path,
     rules: &EntryRules,
 ) -> Result<(PathBuf, PathBuf, Vec<PathBuf>), LocateError> {
+    let (root, start, notes, _) = locate_files(vault_root, path, rules)?;
+    Ok((root, start, notes))
+}
+
+fn locate_files(
+    vault_root: &Path,
+    path: &Path,
+    rules: &EntryRules,
+) -> Result<(PathBuf, PathBuf, Vec<PathBuf>, Vec<PathBuf>), LocateError> {
     let (root, start) = match crate::vault::canonicalize_within(vault_root, path) {
         Ok(confined) => confined,
         Err(crate::vault::ConfineError::Outside(message)) => {
@@ -396,19 +420,25 @@ pub(crate) fn locate_notes(
         }
         Err(crate::vault::ConfineError::Io(message)) => return Err(LocateError::Io(message)),
     };
-    let mut files = Vec::new();
+    let mut notes = Vec::new();
+    let mut data = Vec::new();
     if start.is_file() {
         if is_note(&root, &start, rules) {
-            files.push(start.clone());
+            notes.push(start.clone());
+        } else if regular_file_inside(&root, &start)
+            && rules.embed_data_file(&rel_path(&root, &start))
+        {
+            data.push(start.clone());
         }
     } else {
-        collect_notes(&root, &start, rules, &mut files).map_err(|err| match err {
+        collect_notes(&root, &start, rules, &mut notes, &mut data).map_err(|err| match err {
             CheckFatal::Io(message) | CheckFatal::Usage(message) => LocateError::Io(message),
             CheckFatal::Outside(message) => LocateError::Outside(message),
         })?;
     }
-    files.sort();
-    Ok((root, start, files))
+    notes.sort();
+    data.sort();
+    Ok((root, start, notes, data))
 }
 
 pub(crate) fn collect_notes(
@@ -416,6 +446,7 @@ pub(crate) fn collect_notes(
     dir: &Path,
     rules: &EntryRules,
     out: &mut Vec<PathBuf>,
+    data: &mut Vec<PathBuf>,
 ) -> Result<(), CheckFatal> {
     let listed = match fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_symlink() => return Ok(()),
@@ -448,21 +479,32 @@ pub(crate) fn collect_notes(
             let Ok(canon_meta) = fs::symlink_metadata(&canon) else {
                 continue;
             };
-            if canon_meta.file_type().is_file() && is_note(vault_root, &path, rules) {
-                out.push(path);
+            if canon_meta.file_type().is_file() {
+                push_listed(vault_root, rules, &path, out, data);
             }
             continue;
         }
         if file_type.is_dir() {
-            collect_notes(vault_root, &path, rules, out)?;
-        } else if file_type.is_file()
-            && is_note(vault_root, &path, rules)
-            && regular_file_inside(vault_root, &path)
-        {
-            out.push(path);
+            collect_notes(vault_root, &path, rules, out, data)?;
+        } else if file_type.is_file() && regular_file_inside(vault_root, &path) {
+            push_listed(vault_root, rules, &path, out, data);
         }
     }
     Ok(())
+}
+
+fn push_listed(
+    vault_root: &Path,
+    rules: &EntryRules,
+    path: &Path,
+    out: &mut Vec<PathBuf>,
+    data: &mut Vec<PathBuf>,
+) {
+    if is_note(vault_root, path, rules) {
+        out.push(path.to_path_buf());
+    } else if rules.embed_data_file(&rel_path(vault_root, path)) {
+        data.push(path.to_path_buf());
+    }
 }
 
 /// Canonical regular file inside the vault, or nothing. Does not open the file.

@@ -115,7 +115,7 @@ impl VaultIndex {
             .map(|pack| EntryRules::from_pack(&pack))
             .map_err(|err| CheckFatal::Io(err.to_string()))?;
         let mut files = Vec::new();
-        collect_notes(&root, &root, &entries, &mut files)?;
+        collect_notes(&root, &root, &entries, &mut files, &mut Vec::new())?;
         files.sort();
         let notes = read_notes(&root, &files)?;
         Ok(Self::from_notes(root, notes, entries))
@@ -358,6 +358,26 @@ impl VaultIndex {
                 if typed_field(pack, &note.type_name, field) {
                     self.push_link(&mut findings, &note.path, field, target);
                 }
+            }
+        }
+        findings
+    }
+
+    /// `![[...]]` findings for one data file. Plain wikilinks in that text are ignored.
+    pub(crate) fn data_embed_findings(
+        &self,
+        path: &str,
+        body: &str,
+        scope: &str,
+        scope_is_file: bool,
+    ) -> Vec<Finding> {
+        if !in_scope(path, scope, scope_is_file) {
+            return Vec::new();
+        }
+        let mut findings = Vec::new();
+        for span in wikilink_spans(body) {
+            if span.embed {
+                self.push_link(&mut findings, path, "embed", &span.inner);
             }
         }
         findings
@@ -705,7 +725,7 @@ fn string_list(value: Option<&Value>) -> Vec<String> {
     }
 }
 
-fn candidate_details(findings: &[Finding]) -> BTreeMap<String, Value> {
+pub(crate) fn candidate_details(findings: &[Finding]) -> BTreeMap<String, Value> {
     let mut rows = Vec::new();
     for item in findings {
         if item.code != FindingCode::Ambiguous {
