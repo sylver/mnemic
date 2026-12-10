@@ -57,11 +57,11 @@ Reason in this order. The cite and extrapolation rules apply only there.
 
 1. Read PROFILE.md. Read `domains/<d>.md` when the question sits in one domain.
 2. Run `rg` over `index/*.md` for the question's keywords. Each hit is an id.
-3. Open only `archive/<id>.md` for those ids. When the index misses, search the text under `archive/` and open the files that match.
+3. Open only `archive/<id>.md` for those ids. Read the image descriptions in that file's `## Images` section. Do not open an image file in `assets/`. When the index misses, search the text under `archive/` and open the files that match.
 4. In the session, each claim carries a ledger id and its URL. Mark any step past the archive as extrapolation. A cut gap is not a stored item. Do not cite it, and do not count it as grounding.
 
-When the archive states their view, the last line is `Grounded`. When it does not, reason from the profile procedure (frame, questions, checks, refusals, updates) past what they already said. If any part is inferred, the last line is `Inferred`. When the archive is too thin to infer how they think on the topic, say so plainly, invent no view, and add no marker.
+When the person's own text states their view, the last line is `Grounded`. A description is the shadow's reading of a picture, not the person's words. When the only support for a view is an image description, the last line is `Inferred`. When their own text does not state the view, reason from the profile procedure (frame, questions, checks, refusals, updates) past what they already said. If any part is inferred, the last line is `Inferred`. When the archive is too thin to infer how they think on the topic, say so plainly, invent no view, and add no marker.
 
 Leave the rest of the ledger and the archive on disk. Consult writes nothing.
 
-Done when the answer is direct, with no citations, ids, URLs, or hedging; its last line is `Grounded` when the archive states the view, `Inferred` when any part is reasoned from the procedure, or absent when the archive is too thin to infer; and the vault is unchanged.
+Done when the answer is direct, with no citations, ids, URLs, or hedging; its last line is `Grounded` when the person's own text states the view, `Inferred` when the only support for a view is an image description or any part is reasoned from the procedure, or absent when the archive is too thin to infer; consult reads those descriptions and does not open an image file; and the vault is unchanged.

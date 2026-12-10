@@ -2,7 +2,7 @@
 
 The retrieval layer. One file per domain: `index/<domain>.md`. A domain is a subject the person publishes on, named in lowercase words joined by hyphens (`macro`, `crypto`).
 
-Decide the domains from this item's text alone. A subject domain matches only when this item is about that subject. A domain name is not a keyword net: a broad name, including one already large in `index/` (for example `market-cycle`), does not match an item that is not about that subject. Do not use other items, the size of an index file, or the fact that the person often publishes on a subject to place this item. File the item under every existing subject domain it is about. If it is about no existing subject domain but clearly starts a new subject, open that subject domain. Otherwise (including an item that only might fit), it is unmatched and goes only to `index/unfiled.md`.
+Decide the domains from this item's text and its image descriptions. A subject domain matches only when this item is about that subject. A domain name is not a keyword net: a broad name, including one already large in `index/` (for example `market-cycle`), does not match an item that is not about that subject. Do not use other items, the size of an index file, or the fact that the person often publishes on a subject to place this item. File the item under every existing subject domain it is about. If it is about no existing subject domain but clearly starts a new subject, open that subject domain. Otherwise (including an item that only might fit), it is unmatched and goes only to `index/unfiled.md`.
 
 The index is not the procedure. `domains/<domain>.md` is how they think in that subject. `index/<domain>.md` is how you find the posts.
 
@@ -21,9 +21,9 @@ B3. An item that belongs to one subject domain has one line in that index only. 
 ```markdown
 # <domain>
 
-- <published_at> `<id>` <one sentence from this item alone>
+- <published_at> `<id>` <one sentence from this item's text and its image descriptions>
 ```
 
-The sentence says what the item is about. A short post uses its own text as that sentence. Search this file for the question. Open the archive file for a matching id. Leave the rest of the index on disk.
+The sentence says what the item is about, from this item's text and its image descriptions. A short post uses its own text as that sentence. Search this file for the question. Open the archive file for a matching id. Leave the rest of the index on disk.
 
 Done when every new item appears as one line in each domain it was given, a no-match item appears only in `index/unfiled.md`, and each line's id has an archive file.
