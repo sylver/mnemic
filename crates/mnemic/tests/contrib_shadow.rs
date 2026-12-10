@@ -154,6 +154,25 @@ fn b2_fixture_check_ignores_sibling_data_and_get_returns_profile() {
 }
 
 #[test]
+fn images_fixture_missing_asset_is_broken_link_on_the_archive_file() {
+    let dir = tempfile::tempdir().expect("temp");
+    copy_tree(&contrib().join("fixtures/vault"), dir.path());
+    fs::remove_file(dir.path().join("shadows/ada-example/assets/item-1-1.webp"))
+        .expect("delete asset");
+    let check = run(dir.path(), &["check", "--json"]);
+    assert_eq!(check.status.code(), Some(2), "{check:?}");
+    let body = json_value(&check);
+    assert_eq!(body["error"]["code"], "CHECK_FAILED");
+    let found = body["data"]["errors"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0]["code"], "BROKEN_LINK");
+    assert_eq!(found[0]["path"], "shadows/ada-example/archive/item-1.md");
+}
+
+#[test]
 fn b4_init_does_not_copy_shadow_and_new_is_unknown_type() {
     let dir = init_vault();
     assert!(!dir.path().join("types/shadow.toml").exists());

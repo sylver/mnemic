@@ -14,14 +14,26 @@ One file per ledger row: `archive/<id>.md`. Sanitize the id for a filename. The 
 - context: <quoted post or parent, or omit>
 - parts: <root id and every self-reply id, or omit>
 - summary: <a few sentences from this item alone>
+- images: <n>
 
 <verbatim text>
 ```
 
 The body is the post, the transcript, or the article. Write the text the read returned. The summary is from this item. Domains follow [INDEX-FORMAT.md](INDEX-FORMAT.md). A short post uses its own text as the summary.
 
+`- images:` is the number of images the post has. It is present on every item that was checked for images, `images: 0` included, and absent only on an item not yet checked. A missing line never means no images. Where the files live, how they are named, how they are optimized, and what a description records is [IMAGES-FORMAT.md](IMAGES-FORMAT.md).
+
+When the post has images, append `## Images` after the verbatim body. Each block is the embed on its own line, then the description on the next line. Omit the section when `images:` is 0.
+
+```markdown
+## Images
+
+![[shadows/<slug>/assets/<archive-stem>-<n>.webp]]
+<description>
+```
+
 `kind` is `thread` when the item is their self-replies kept as one file. `parts` lists the root id and every part. `context` holds a quoted post or a parent that is not itself a stored item. Omit `context` and `parts` when they do not apply.
 
-A later fetch that changes the hash rewrites this file and updates the ledger hash and the index lines for that id. The id stays.
+A later fetch that changes the hash rewrites this file and updates the ledger hash and the index lines for that id. The id stays. Images and descriptions are carried over.
 
 Done when the file's id, source, and url match its ledger row.

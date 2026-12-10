@@ -2,6 +2,7 @@ schema_version = 1
 folder = "shadows"
 entry = "PROFILE.md"
 timeline = false
+check_data_embeds = true
 template = '''
 This is a model of how this person thinks, built from the archive in this directory. Speak from the procedure. Search the index for the question and open those archive files. Cite a ledger id on every claim that the archive supports. Mark any step past the archive as extrapolation.
 
