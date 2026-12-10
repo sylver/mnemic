@@ -24,6 +24,6 @@ B3. An item that belongs to one subject domain has one line in that index only. 
 - <published_at> `<id>` <one sentence from this item's text and its image descriptions>
 ```
 
-The sentence says what the item is about, from this item's text and its image descriptions. A short post uses its own text as that sentence. Search this file for the question. Open the archive file for a matching id. Leave the rest of the index on disk.
+The sentence says what the item is about, from this item's text and its image descriptions. A short post uses its own text plus its image descriptions as that sentence. Search this file for the question. Open the archive file for a matching id. Leave the rest of the index on disk.
 
 Done when every new item appears as one line in each domain it was given, a no-match item appears only in `index/unfiled.md`, and each line's id has an archive file.
