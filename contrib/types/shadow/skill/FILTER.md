@@ -32,7 +32,7 @@ B5. A fixed character cap is not the only test.
 
 ## F0
 
-Keep only an item that, read on its own, shows how they think. That is a view, reasoning, a plan, a prediction, a test, a rule, a distinction, or an update.
+Keep only an item that, read on its own, shows how they think. Read it as its text plus the descriptions of its images. That is a view, reasoning, a plan, a prediction, a test, a rule, a distinction, or an update.
 
 ## F1
 
@@ -40,7 +40,9 @@ Drop every repost.
 
 ## F2
 
-Keep an original only if it passes F0. Drop greetings, mood, promos, engagement bait, and link-only or media-only posts.
+Keep an original only if it passes F0. Drop greetings, mood, promos, engagement bait, and link-only or media-only posts. Media-only means audio or video, or an image that, once described, shows no view. A post with an image and little or no text whose description shows a view passes F0 and is kept.
+
+For a new item the order is fetch, then optimize and describe its images ([IMAGES-FORMAT.md](IMAGES-FORMAT.md)), then the F0/F2 filter on its text plus those descriptions, then store. A dropped new item writes nothing: no archive file, no stored image, no description anywhere. After new items, a separate pass handles stored items with open image work (SYL-87); it never re-filters a stored item.
 
 ## F3
 
