@@ -65,7 +65,7 @@ The timestamps are one archive header line, `- frames: <seconds>, <seconds>`, as
 5. Run the F0/F2 filter on the transcript plus those descriptions ([FILTER.md](FILTER.md)).
 6. Only if the filter keeps the item, write `images: <n>` (`0` included). Write `- frames:` when the count is greater than 0, timestamps ascending. Write each asset whole, then add its block: the embed, then the description. Omit `## Images` when the count is 0.
 7. If the item is dropped, discard the optimized files and the descriptions. Write nothing.
-8. When the read has no timed transcript, or there is no way to read a frame at a given second, filter the item on its text. If it is kept, store it with no `images:` line. The flag names the missing capability.
+8. When the read has no timed transcript, or there is no way to read a frame at a given second, filter the item on its text. If it is kept, store it with no `images:` line. The flag names the missing capability. A video with no transcript at all in the read is the F2 media-only drop ([FILTER.md](FILTER.md)), not this flag.
 
 ### Stored video
 
@@ -77,5 +77,7 @@ The separate pass does not run the filter. The ledger row and the cursor stay un
 4. Write that asset whole.
 5. Add its block only after that write.
 6. Describe the frame from the stored file.
+
+When the read has no timed transcript, or there is no way to read a frame at a given second, leave the `images:` line absent, do not re-filter, and flag the missing capability.
 
 When the video can no longer be read, the frames stay open. The source follows the existing blocked rules, and a human is flagged.
