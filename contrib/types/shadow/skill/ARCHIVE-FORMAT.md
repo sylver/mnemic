@@ -13,13 +13,13 @@ One file per ledger row: `archive/<id>.md`. Sanitize the id for a filename. The 
 - kind: post | thread | long-form
 - context: <quoted post or parent, or omit>
 - parts: <root id and every self-reply id, or omit>
-- summary: <a few sentences from this item alone>
+- summary: <a few sentences from this item's text and its image descriptions>
 - images: <n>
 
 <verbatim text>
 ```
 
-The body is the post, the transcript, or the article. Write the text the read returned. The summary is from this item. Domains follow [INDEX-FORMAT.md](INDEX-FORMAT.md). A short post uses its own text as the summary.
+The body is the post, the transcript, or the article. Write the text the read returned. The summary is from this item's text and its image descriptions. Domains follow [INDEX-FORMAT.md](INDEX-FORMAT.md). A short post uses its own text plus its image descriptions as the summary.
 
 `- images:` is the number of images the post has. It is present on every item that was checked for images, `images: 0` included, and absent only on an item not yet checked. A missing line never means no images. Where the files live, how they are named, how they are optimized, and what a description records is [IMAGES-FORMAT.md](IMAGES-FORMAT.md).
 
