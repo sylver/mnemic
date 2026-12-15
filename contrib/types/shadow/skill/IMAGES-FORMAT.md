@@ -17,7 +17,7 @@ Each image is one block under `## Images` in the archive file, as [ARCHIVE-FORMA
 | State | What it means |
 | --- | --- |
 | No `images:` line | Not checked yet. Open work. It never means no images. |
-| `images: 0` and no `## Images` section | Checked. The post has no images. |
+| `images: 0` and no `## Images` section | Checked. The item has no images. |
 | `images: <n>` and fewer than `<n>` blocks | An image is open: not yet stored. |
 | A block whose embed resolves and has no description line | That image is open: not yet described. |
 
@@ -43,3 +43,39 @@ The separate pass does not run the filter.
 A signed image link is never written to the vault.
 
 Open work is derived from the archive file and the asset folder, using the states in the table above, never from a stored list. A run reads the state that exists and does the difference. A second run with nothing missing changes nothing.
+
+## Video
+
+A video item comes from a source whose read returns videos and their transcripts ([SOURCES-FORMAT.md](SOURCES-FORMAT.md)). The archive header `- source:` names that source, and `sources.md` records its `kind`. `youtube` is the example. Post items keep the rules above. A video has no post image list. Its images are key frames of the video.
+
+A moment is a place in the timed transcript where the speaker refers to something on screen: a chart, a table, a slide, "as you can see", "here". Zero moments is valid and means zero frames.
+
+The cap is 5 frames per video. When more than 5 moments qualify, keep the 5 where the speaker explains the visual at greatest length. A tie goes to the earlier moment.
+
+The frame is the second the agent captured, inside the passage where the speaker refers to the visual. Record that second as a whole second from the start of the video. Order the frames by timestamp, ascending. `n` in `<archive-stem>-<n>.webp` follows that order. The nth timestamp belongs to image n.
+
+The timestamps are one archive header line, `- frames: <seconds>, <seconds>`, ascending ([ARCHIVE-FORMAT.md](ARCHIVE-FORMAT.md)). Omit the line when there are no frames. `images:` equals that count. The file, the WebP limits, never-enlarge, the 200,000-byte cap, and the description rule are the same as for a post image. A block stays two lines: the embed, then the description.
+
+### New video
+
+1. Read the timed transcript and pick the moments. Apply the cap.
+2. Capture a frame at each chosen second.
+3. Optimize each frame under the optimization rule above (the paragraph that begins "Before an image is committed").
+4. Describe each frame from those optimized bytes. Those bytes are what is written if the item is kept.
+5. Run the F0/F2 filter on the transcript plus those descriptions ([FILTER.md](FILTER.md)).
+6. Only if the filter keeps the item, write `images: <n>` (`0` included). Write `- frames:` when the count is greater than 0, timestamps ascending. Write each asset whole, then add its block: the embed, then the description. Omit `## Images` when the count is 0.
+7. If the item is dropped, discard the optimized files and the descriptions. Write nothing.
+8. When the read has no timed transcript, or there is no way to read a frame at a given second, filter the item on its text. If it is kept, store it with no `images:` line. The flag names the missing capability.
+
+### Stored video
+
+The separate pass does not run the filter. The ledger row and the cursor stay unchanged.
+
+1. Reopen the item's URL from the archive header (`- url:`). That URL is the video.
+2. Read its timed transcript. When the item has no `- frames:` line, record the moments under the cap and the ordering rule, then write `- frames:` (omit it when the count is 0) and `images: <n>` (`0` included). When `- frames:` is already present, use those seconds and do not pick moments again.
+3. Never re-fetch a stored asset. Capture a missing frame from the video at the recorded second for that `n`.
+4. Write that asset whole.
+5. Add its block only after that write.
+6. Describe the frame from the stored file.
+
+When the video can no longer be read, the frames stay open. The source follows the existing blocked rules, and a human is flagged.
