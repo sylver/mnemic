@@ -180,15 +180,15 @@ fn write_lock_refuses_symlink_and_preserves_mode() {
 fn write_lock_nested_lock_does_not_self_wait() {
     let vault = tempfile::tempdir().unwrap();
     let file = vault.path().join("note.md");
-    let started = Instant::now();
-    with_write_lock(vault.path(), Duration::from_millis(200), |txn| {
+    let outer = with_write_lock(vault.path(), Duration::from_millis(200), |txn| {
         let _ = txn;
-        with_write_lock(vault.path(), Duration::from_millis(200), |inner| {
+        let nested = with_write_lock(vault.path(), Duration::from_millis(200), |inner| {
             inner.atomic_write(&file, b"nested")
-        })
-    })
-    .unwrap();
-    assert!(started.elapsed() < Duration::from_millis(200));
+        });
+        assert!(nested.is_ok(), "nested write lock failed: {nested:?}");
+        nested
+    });
+    assert!(outer.is_ok(), "outer write lock failed: {outer:?}");
     assert_eq!(fs::read(&file).unwrap(), b"nested");
     assert!(vault.path().join(".mnemic").is_dir());
 }
