@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.1.5](https://github.com/sylver/mnemic/compare/v0.1.4...v0.1.5) (2026-12-15)
+
+
+### Features
+
+* **check:** A type can opt in to checking embeds in its data files ([#81](https://github.com/sylver/mnemic/issues/81)) ([8c5c865](https://github.com/sylver/mnemic/commit/8c5c865d97722144e5afe9d55f08b05059f2fccc))
+* **shadow:** Capture key video frames, timestamped, as a video item's images ([#88](https://github.com/sylver/mnemic/issues/88)) ([2dcc752](https://github.com/sylver/mnemic/commit/2dcc752e967ba74379663fc526e430e2c87f7b26))
+* **shadow:** Filter, index and consult treat an item's images as part of the item ([#84](https://github.com/sylver/mnemic/issues/84)) ([cc44d2c](https://github.com/sylver/mnemic/commit/cc44d2c36b76c8b1d974d8831b0c2473cf93e6a0))
+* **shadow:** Refresh optimizes, stores and describes images, and finishes open ones ([#85](https://github.com/sylver/mnemic/issues/85)) ([cf1bbdd](https://github.com/sylver/mnemic/commit/cf1bbdd45e25aebe81a90f40a4611855fd9d640c))
+* **shadow:** The archive keeps each post's images, optimized, beside a description ([#83](https://github.com/sylver/mnemic/issues/83)) ([5c9b9f9](https://github.com/sylver/mnemic/commit/5c9b9f9601c732f0ed97e95ae1a03d5360a86bd2))
+
+
+### Bug Fixes
+
+* **shadow:** Archive summary includes image descriptions ([#86](https://github.com/sylver/mnemic/issues/86)) ([d201c1f](https://github.com/sylver/mnemic/commit/d201c1f437810c8b4b257e3633d86e00427daa93))
+* **test:** Nested write lock test asserts behavior, not wall time ([#87](https://github.com/sylver/mnemic/issues/87)) ([285ba2b](https://github.com/sylver/mnemic/commit/285ba2bf15786a3f7169cab639c03d7fab0fd6f3))
+
 ## [0.1.4](https://github.com/sylver/mnemic/compare/v0.1.3...v0.1.4) (2026-12-09)
 
 
