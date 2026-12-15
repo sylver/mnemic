@@ -15,15 +15,18 @@ One file per ledger row: `archive/<id>.md`. Sanitize the id for a filename. The 
 - parts: <root id and every self-reply id, or omit>
 - summary: <a few sentences from this item's text and its image descriptions>
 - images: <n>
+- frames: <seconds>, <seconds>
 
 <verbatim text>
 ```
 
 The body is the post, the transcript, or the article. Write the text the read returned. The summary is from this item's text and its image descriptions. Domains follow [INDEX-FORMAT.md](INDEX-FORMAT.md). A short post uses its own text plus its image descriptions as the summary.
 
-`- images:` is the number of images the post has. It is present on every item that was checked for images, `images: 0` included, and absent only on an item not yet checked. A missing line never means no images. Where the files live, how they are named, how they are optimized, and what a description records is [IMAGES-FORMAT.md](IMAGES-FORMAT.md).
+`- images:` is the number of images the item has. On a post, that is the post's images. On a video, it equals the number of timestamps on `- frames:`. It is present on every item that was checked for images, `images: 0` included, and absent only on an item not yet checked. A missing line never means no images. Where the files live, how they are named, how they are optimized, and what a description records is [IMAGES-FORMAT.md](IMAGES-FORMAT.md).
 
-When the post has images, append `## Images` after the verbatim body. Each block is the embed on its own line, then the description on the next line. Omit the section when `images:` is 0.
+`- frames:` lists whole seconds from the start of the video, ascending, one second per frame. The nth timestamp belongs to image n. Omit the line on a post, and on a video that has no frames. The URL stays free of query string and fragment, so the second is not stored as a `t=` link.
+
+When the item has images, append `## Images` after the verbatim body. Each block is the embed on its own line, then the description on the next line. Omit the section when `images:` is 0.
 
 ```markdown
 ## Images

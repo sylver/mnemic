@@ -40,9 +40,9 @@ Drop every repost.
 
 ## F2
 
-Keep an original only if it passes F0. Drop greetings, mood, promos, engagement bait, and link-only or media-only posts. Media-only means audio or video, or an image that, once described, shows no view. A post with an image and little or no text whose description shows a view passes F0 and is kept.
+Keep an original only if it passes F0. Drop greetings, mood, promos, engagement bait, and link-only or media-only posts. Media-only means audio, or a video with no transcript in the read, or an image that, once described, shows no view. A video whose transcript is the body is a text item, not media-only: F0 reads the transcript plus any frame descriptions, and a transcript that shows a view is kept. The skill does not transcribe. A post with an image and little or no text whose description shows a view passes F0 and is kept.
 
-For a new item the order is fetch, then optimize and describe its images ([IMAGES-FORMAT.md](IMAGES-FORMAT.md)), then the F0/F2 filter on its text plus those descriptions, then store. A dropped new item writes nothing: no archive file, no stored image, no description anywhere. After new items, a separate pass handles stored items with open image work; it never re-filters a stored item.
+For a new item the order is fetch, then optimize and describe its images ([IMAGES-FORMAT.md](IMAGES-FORMAT.md)), then the F0/F2 filter on its text plus those descriptions, then store. For a video, the text is the transcript and the images are its key frames. A dropped new item writes nothing: no archive file, no stored image, no description anywhere. After new items, a separate pass handles stored items with open image work; it never re-filters a stored item.
 
 ## F3
 
